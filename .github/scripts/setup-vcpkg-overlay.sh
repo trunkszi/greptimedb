@@ -65,7 +65,7 @@ install_one_toolchain() {
 }
 
 ensure_uarch_port() {
-    local overlay="$1" sha="${UARCH_COMMIT:-9bb51fa7ef3ce69745f076595e3ccc1eb31e50d3}"
+    local overlay="$1" sha="${UARCH_COMMIT:-2c827a0fbf7b826c8762e01815643ffb0777f195}"
     [[ -n "$(ls -A "$overlay/uarch" 2>/dev/null)" ]] && return 0
     mkdir -p "$overlay/uarch"
     cat > "$overlay/uarch/vcpkg.json" <<'EOF'
@@ -95,7 +95,7 @@ EOF
 }
 
 ensure_uring_port() {
-    local overlay="$1" sha="${URING_COMMIT:-a8790889d71716a369d07e302b4e1a3f2934ea32}"
+    local overlay="$1" sha="${URING_COMMIT:-84c98c416027b6e2c0f57162af32ca20dea8f76e}"
     [[ -n "$(ls -A "$overlay/uring" 2>/dev/null)" ]] && return 0
     mkdir -p "$overlay/uring"
     cat > "$overlay/uring/vcpkg.json" <<'EOF'
@@ -143,7 +143,7 @@ PY
 }
 
 ensure_cares_port() {
-    local overlay="$1" sha="${CARES_COMMIT:-b46378d1977aa73dabf6c52535f61419d0b48063}"
+    local overlay="$1" sha="${CARES_COMMIT:-df298f9ab76d1aa99cce139b6555a669265e05e7}"
     [[ -n "$(ls -A "$overlay/cares" 2>/dev/null)" ]] && return 0
     mkdir -p "$overlay/cares"
     cat > "$overlay/cares/vcpkg.json" <<'EOF'
@@ -229,7 +229,7 @@ EOF
 }
 
 ensure_nexora_port() {
-    local overlay="$1" sha="${NEXORA_COMMIT:-f11700d5c9e8401bd5370871ea0a46c9146994b5}"
+    local overlay="$1" sha="${NEXORA_COMMIT:-a55fd422da5b0ff79b5544d99f8edbb7c278223b}"
     [[ -n "$(ls -A "$overlay/nexora" 2>/dev/null)" ]] && return 0
     mkdir -p "$overlay/nexora"
     cat > "$overlay/nexora/vcpkg.json" <<'EOF'

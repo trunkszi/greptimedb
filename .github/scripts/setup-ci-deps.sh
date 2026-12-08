@@ -4,8 +4,8 @@ set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/setup-vcpkg-overlay.sh"
 main() {
     mkdir -p "$HOME/.cache/vcpkg/archives" "$HOME/.cache/ccache"
-    CARES_COMMIT="${CARES_COMMIT:-b46378d1977aa73dabf6c52535f61419d0b48063}"
-    NEXORA_COMMIT="${NEXORA_COMMIT:-f11700d5c9e8401bd5370871ea0a46c9146994b5}"
+    CARES_COMMIT="${CARES_COMMIT:-df298f9ab76d1aa99cce139b6555a669265e05e7}"
+    NEXORA_COMMIT="${NEXORA_COMMIT:-a55fd422da5b0ff79b5544d99f8edbb7c278223b}"
     GRPCXX_COMMIT="${GRPCXX_COMMIT:-e6df1b486a7291cb14740a1658c7dacd45b1b1bb}"
     local toolchain="${GREPTIMEDB_TOOLCHAIN:-${GRPCXX_TOOLCHAIN:-gcc-glibc}}"
     install_one_toolchain "$toolchain"
