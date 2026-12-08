@@ -51,7 +51,7 @@ int main() { constexpr auto type = ^^int; static_assert(std::meta::is_type(type)
   GREPTIMEDB_HAS_REFLECTION)
 set(CMAKE_REQUIRED_FLAGS "${greptimedb_required_flags}")
 if(NOT GREPTIMEDB_HAS_REFLECTION)
-  message(FATAL_ERROR "Use a GCC 16 or Clang P2996 reflection toolchain through ./build.py")
+  message(FATAL_ERROR "Use a GCC 16 or Clang P2996 reflection toolchain through ./do")
 endif()
 
 add_library(greptimedb_compile_options INTERFACE)

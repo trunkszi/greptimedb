@@ -1,22 +1,30 @@
-"""Configure the workspace through the vcpkg manifest."""
+"""Validate or prepare the selected compiler SDK."""
 
 import typer
 
-from .cmd_build import ensure_configured
-from .output import Output
-from .utils import run_action, selection
+from .engine_contract import load_repo_spec
+from .preset import _COMPILER, COMPILER_ALIASES
+from .toolchains import (
+    check_toolchain,
+    get_toolchain_root,
+    prepare_toolchains,
+)
 
 
 def setup_cmd(
     ctx: typer.Context,
-    vcpkg: bool = typer.Option(
-        False, "--vcpkg", help="Use the GCC glibc manifest preset, overriding global preset/compiler"
-    ),
-) -> None:
-    """Configure dependencies without compiling targets or modifying sibling sources."""
-
-    def action(out: Output) -> int:
-        preset = "gcc-glibc-vcpkg" if vcpkg else selection(ctx, None, None)[0]
-        return ensure_configured(preset, out)
-
-    run_action(ctx, action)
+    compiler: _COMPILER = None,
+    ensure: bool = typer.Option(False, "--ensure"),
+):
+    """Check the selected compiler and optionally fetch a verified SDK."""
+    spec = load_repo_spec()
+    choice = compiler or spec.default_compiler
+    if choice not in COMPILER_ALIASES:
+        raise ValueError(f"Unknown compiler {choice!r}")
+    name = COMPILER_ALIASES[choice]
+    root = get_toolchain_root(spec.tool_env_overrides.get("toolchain_root", ()))
+    if ensure:
+        root = prepare_toolchains(name, root=root).root
+    else:
+        check_toolchain(name, root)
+    ctx.obj.info(f"Validated {name}", toolchain_root=str(root))

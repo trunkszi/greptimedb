@@ -89,26 +89,26 @@ def test_unterminated_code_regions_fail_closed(source_tree: Path, source: str) -
 def test_line_limit_boundaries(source_tree: Path, directory: str, filename: str) -> None:
     target = source_tree / directory / filename
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("\n" * 599, encoding="utf-8")
+    target.write_text("\n" * 800, encoding="utf-8")
     assert check(source_tree).returncode == 0
-    target.write_text("\n" * 600, encoding="utf-8")
+    target.write_text("\n" * 801, encoding="utf-8")
     result = check(source_tree)
     assert result.returncode == 1
-    assert f"{directory}/{filename}: 600 lines" in result.stderr
+    assert f"{directory}/{filename}: 801 lines" in result.stderr
 
 
 def test_root_cmake_and_github_scripts_use_the_line_limit(source_tree: Path) -> None:
     assert check(source_tree).returncode == 0
-    (source_tree / "CMakeLists.txt").write_text("\n" * 600, encoding="utf-8")
+    (source_tree / "CMakeLists.txt").write_text("\n" * 801, encoding="utf-8")
     result = check(source_tree)
     assert result.returncode == 1
-    assert "CMakeLists.txt: 600 lines" in result.stderr
-    (source_tree / "CMakeLists.txt").write_text("\n" * 599, encoding="utf-8")
+    assert "CMakeLists.txt: 801 lines" in result.stderr
+    (source_tree / "CMakeLists.txt").write_text("\n" * 800, encoding="utf-8")
     extra = source_tree / ".github/scripts/extra.sh"
-    extra.write_text("\n" * 600, encoding="utf-8")
+    extra.write_text("\n" * 801, encoding="utf-8")
     result = check(source_tree)
     assert result.returncode == 1
-    assert ".github/scripts/extra.sh: 600 lines" in result.stderr
+    assert ".github/scripts/extra.sh: 801 lines" in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -145,7 +145,7 @@ def test_only_production_code_checks_primitives(source_tree: Path) -> None:
 def test_local_python_environment_is_excluded(source_tree: Path) -> None:
     target = source_tree / "scripts/cli/.venv/third_party.py"
     target.parent.mkdir(parents=True)
-    target.write_text("\n" * 600, encoding="utf-8")
+    target.write_text("\n" * 801, encoding="utf-8")
     assert check(source_tree).returncode == 0
 
 

@@ -53,28 +53,35 @@ greptimedb 是 Linux 上的 C++26 GreptimeDB SDK，提供 SQL、PromQL、DDL、
 
 使用实现 P2996 反射和 P3394 注解的 GCC 16 或 Clang。需要 CMake 4.0 以上版本与 Ninja。CMake 为所选工具链解析 ABI 匹配的已安装包。
 
-`build.py` 是 uv 管理的 Python CLI 的 Bash 启动器。它在缺少 uv 时安装 uv，使用 PATH 中的 CMake。
-`./scripts/install-dependencies.sh` 为 `gcc-glibc`、`clang-glibc`、`gcc-musl`
-或 `clang-musl` 安装对应的反射编译器并创建缺失的 overlay 端口。
-`./build.py setup` 通过 vcpkg 安装 ABI 匹配的依赖包并配置所选 CMake 预设。
-安装器保留 CMake 4.4.5 以上版本；AddressSanitizer 预设使用 glibc。
+`./do` 通过 uv 运行共享 Python CLI，并使用 PATH 中的 CMake。
+`./scripts/install-dependencies.sh` 安装选定的反射编译器和缺失的 overlay 端口。
+用 `./do setup --ensure` 准备 CLI 选定的工具链，CMake 在配置时安装清单依赖。
 
 所有预设都使用 vcpkg manifest 模式。overlay 端口位于 `$HOME/.local/vcpkg`
 （`VCPKG_OVERLAY_PORTS`）。每个预设独立使用 `build/<preset>/vcpkg_installed`，
 并共享 `$HOME/.cache/vcpkg/archives` 二进制缓存。
 
 ```sh
-./build.py --help
-./build.py build
-./build.py test
-./build.py test --target test_proto_smoke
-./build.py test --cli-only
-./build.py build -t example_02_reflected_row_and_zero_copy_views -j 2
-./build.py bench --list
-./build.py bench -t bench_arrow_ipc_codec
+./do --help
+./do build --preset clang-glibc-debug -t test_proto_smoke
+./do test --preset clang-glibc-debug -t unit.library.proto.smoke
+./do test --preset clang-glibc-debug -t unit.flight.ipc.scenario
+uv run --project scripts/cli --group dev --frozen pytest -q scripts/cli/tests
+./do build -t example_02_reflected_row_and_zero_copy_views -j 2
+./do bench --list
+./do bench -t bench_arrow_ipc_codec
+./do format --check src tests
+.github/scripts/check-source-contracts.sh
 ```
 
-不带参数的 `./build.py` 等价于 `build`。产物位于 `build/<preset>/bin/`。
+构建和测试命令接受显式目标，产物位于 `build/<preset>/bin/`。
+使用 `./do verify analyzer --preset clang-glibc-debug --probe src`
+在已配置的构建树中检查所选源码目录。
+
+常规 CI 使用 `clang-glibc-debug` 运行核心测试，使用 `gcc-musl-debug`
+检查编译。仅修改文档或 CLI 的拉取请求运行各自的检查。每周定时任务和手动
+`full_suite` 运行四套 Debug 预设、Docker 端到端、分析器、基准冒烟及两套
+glibc ASan/UBSan 预设。
 
 | 预设 | 配置 |
 | --- | --- |
@@ -86,10 +93,9 @@ greptimedb 是 Linux 上的 C++26 GreptimeDB SDK，提供 SQL、PromQL、DDL、
 | `clang-musl` | 面向 musl sysroot 的 Clang P2996，包位于 `build/<preset>/vcpkg_installed` |
 | `gcc-musl` | 面向 musl sysroot 的 GCC 16，包位于 `build/<preset>/vcpkg_installed` |
 
-项目默认预设为 `gcc-glibc`：使用 `cmake --preset gcc-glibc` 配置，
-使用 `ctest --preset gcc-glibc` 测试。
+CLI 默认使用 `clang-glibc-release`。通过 `--debug` 选择 Debug，或通过 `--dev` 选择 ASan/UBSan。
 
-用 `./build.py --preset <name> build` 选择预设。安装后的消费方通过
+用 `./do build --preset <name> -t test_proto_smoke` 选择预设。安装后的消费方通过
 `find_package(greptimedb CONFIG REQUIRED)` 和 SDK 的导出目标链接。
 overlay 端口拉取固定在 `acb247415b8f4c2f0750783dab4e1f38c71f5860` 的
 greptime-proto，并把它配置为 `GREPTIME_PROTO_DIR`。消息和反射 RPC 契约在构建树中
@@ -109,10 +115,10 @@ struct MetricSample {
 需要真实 GreptimeDB 往返时：
 
 ```sh
-./build.py test -j 2
-GREPTIMEDB_E2E_REQUIRED=1 ctest --test-dir build/gcc-glibc -R e2e -V
+./do test -t e2e.greptimedb.docker -j 2
+GREPTIMEDB_E2E_REQUIRED=1 ctest --test-dir build/clang-glibc-release -R '^e2e\.greptimedb\.docker$' --no-tests=error -V
 GREPTIMEDB_TEST_ENDPOINT=grpc://127.0.0.1:4001 GREPTIMEDB_E2E_REQUIRED=1 \
-  ctest --test-dir build/gcc-glibc -R e2e -V
+  ctest --test-dir build/clang-glibc-release -R '^e2e\.greptimedb\.docker$' --no-tests=error -V
 ```
 
 没有端点时，套件启动或复用 `greptimedb-cxx-e2e` Docker 容器
@@ -123,7 +129,7 @@ GREPTIMEDB_TEST_ENDPOINT=grpc://127.0.0.1:4001 GREPTIMEDB_E2E_REQUIRED=1 \
 
 ## 可运行示例
 
-十个示例由根 CMake 注册。`./build.py test --filter '^example\.'` 运行离线断言。
+十个示例由根 CMake 注册。`./do test -R '^example\.'` 运行离线断言。
 示例使用本地数据或调用方驱动的 HTTP/2 对端。设置 `GREPTIMEDB_ENDPOINT` 后，
 示例 01、07、08、09 增加只读健康探测；示例 05 则写入在线表
 `example_stream_samples`。CTest 在离线运行中清空该变量。
@@ -143,7 +149,7 @@ GREPTIMEDB_TEST_ENDPOINT=grpc://127.0.0.1:4001 GREPTIMEDB_E2E_REQUIRED=1 \
 
 ## 基准
 
-`./build.py bench -t <binary>`。Google Benchmark 参数放在 `--` 之后。CLI 打开
+`./do bench -t <binary>`。Google Benchmark 参数放在 `--` 之后。CLI 打开
 `GREPTIMEDB_BUILD_BENCHMARKS`。默认目标是 `bench_column_buf`。
 
 | CMake 目标与二进制 | 负载 |
@@ -174,4 +180,4 @@ GREPTIMEDB_TEST_ENDPOINT=grpc://127.0.0.1:4001 GREPTIMEDB_E2E_REQUIRED=1 \
 | `greptimedb::client` | 一元 Client、DDL、PromQL、健康检查与流工厂 |
 | `greptimedb::threading` | ThreadLocalClient 与 WorkerClient 缓存/租约 |
 
-命令选项见 [CLI 指南](scripts/cli/README.md)。
+运行 `./do --help` 查看命令选项。
