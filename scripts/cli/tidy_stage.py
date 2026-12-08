@@ -94,6 +94,9 @@ def stage_sources(entries: list[dict], destination: Path) -> list[dict]:
     for d in _include_roots(entries) - roots:
         if any(f.suffix in suffixes and re.search(rb"\[\[\s*=", f.read_bytes()) for f in _mirror_files(d, destination)):
             roots.add(d)
+    if (root / ".clang-tidy").is_file():
+        mirror.mkdir(parents=True, exist_ok=True)
+        (mirror / ".clang-tidy").write_bytes((root / ".clang-tidy").read_bytes())
     rewrites: dict[Path, Path] = {}
     for number, original in enumerate(sorted(roots)):
         in_repo = original.is_relative_to(root)
@@ -106,8 +109,8 @@ def stage_sources(entries: list[dict], destination: Path) -> list[dict]:
             if file.suffix in suffixes:
                 text = data.decode()
                 if "uarch" in file.parts:
-                    text = utils.tidy_uarch_compat(file.as_posix().rsplit("/uarch/", 1)[1], text)
-                text = utils.tidy_bit_members(text)
+                    text = tidy_uarch_compat(file.as_posix().rsplit("/uarch/", 1)[1], text)
+                text = tidy_bit_members(text)
                 if re.search(r"\[\[\s*=", text):
                     text = strip_reflection_annotations(text)
                 data = text.encode()
@@ -138,3 +141,105 @@ def stage_sources(entries: list[dict], destination: Path) -> list[dict]:
                 result.append(remap(arg, entry["directory"]) if arg == entry["file"] else arg)
         translated.append({**entry, "file": remap(entry["file"], entry["directory"]), "arguments": result})
     return translated
+
+
+def tidy_bit_members(text: str) -> str:
+    """Retain annotated bit descriptors when stock Clang cannot reflect their members."""
+    annotation = r"\[\[=\s*(?:uarch::)?(?:bits::)?(?P<kind>Flag|Field)\{(?P<args>[^}]+)\}\s*\]\]"
+    declaration = r"[\w:<>]+\s+(?P<name>\w+)"
+
+    def member(match):
+        low, *width = (part.strip() for part in match["args"].split(","))
+        descriptor = f"{low}, {width[0] if width else '1'}, {'true' if match['kind'] == 'Flag' else 'false'}"
+        name = match["name"]
+        return (
+            match[0]
+            + f" static constexpr uarch::bits::StagedMember<decltype({name})> TidyMember_{name}{{{descriptor}}};"
+        )
+
+    for pattern in (annotation + r"\s+" + declaration + r"[^;]*;", declaration + r"\s*" + annotation + r"[^;]*;"):
+        text = re.sub(pattern, member, text)
+    return re.sub(r"\^\^([\w:]*Spec)::(\w+)", r"\1::TidyMember_\2", text)
+
+
+def tidy_uarch_compat(relative: str, text: str) -> str:
+    """Bypass reflection proofs only in analyzer copies; retain runtime bit operations."""
+    layout = """#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+#include <type_traits>
+namespace uarch::layout {
+struct register_leaf_tag {}; inline constexpr register_leaf_tag register_leaf{};
+enum class AbiClass : std::uint8_t { None, Integer, Sse, Memory };
+struct AbiShape { AbiClass lo{AbiClass::Integer}, hi{AbiClass::Integer}; std::uint8_t registers{2}; };
+template<class T> consteval AbiShape sysv_classify() { return {}; }
+template<class T> consteval AbiShape aapcs64_classify() { return {}; }
+"""
+    concepts = "NoPadding RegisterPassable RegisterLeaf ZeroRegisterCapability GprPair CacheLineDense CacheLineSized IsolatedSized CallTrivial"
+    layout += "\n".join(f"template<class T, auto... A> concept {name} = true;" for name in concepts.split())
+    functions = "assert_no_padding assert_register_pass assert_gpr_pair assert_layout assert_cache_line assert_isolated check_layout"
+    layout += "\n" + "\n".join(
+        f"template<class T, auto... A> consteval bool {name}() {{ return true; }}" for name in functions.split()
+    )
+    layout += "\ntemplate<class T, auto... A> consteval std::string_view layout_report() { return {}; }\n}\n"
+    if relative == "core/layout/abi_class.hpp":
+        return layout
+    if relative in {f"core/layout/{name}.hpp" for name in ["assertions", "no_padding", "register_passable"]}:
+        return "#pragma once\n#include <uarch/core/layout/abi_class.hpp>\n"
+    if relative == "core/reflect.hpp":
+        return "#pragma once\n"
+    if relative == "core/layout/soa_columns.hpp":
+        return "#pragma once\n#include <cstddef>\nnamespace uarch::layout { template<class T, auto... M> concept SoaMember = true; template<class T, std::size_t N> class SoaColumns; }\n"
+    if relative == "core/flow/reduce_lanes.hpp":
+        return text.replace(
+            "template for (constexpr auto lane : detail::lane_indices<N>)",
+            "for (std::size_t lane = 0; lane < N; ++lane)",
+        )
+    if relative == "tiers/tier_id.hpp":
+        entries = re.findall(r"(\w+)\[\[=\s*(TierMeta\{[^}]+\})\]\]", text)
+        if not entries:
+            raise ValueError("Cannot stage uarch tier metadata: unsupported declaration layout")
+        start, end = text.index("namespace detail {"), text.index("}  // namespace detail")
+        metadata = "inline constexpr std::array kMetadata{" + ",".join(value for _, value in entries) + "};\n"
+        ids = "inline constexpr std::array kTierIds{" + ",".join("TierId::" + name for name, _ in entries) + "};\n"
+        return text[:start] + "namespace detail {\n" + metadata + ids + text[end:]
+    if relative == "arch/tier.hpp":
+        pattern = r"template for \(constexpr auto e[^\n]+\) \{\s*if \(self.id_ == \[:e:\]\)\s*return [^;]+;\s*\}"
+        names = ["Scalar", "X86V3", "X86V3SlowPdep", "X86V4", "Aarch64Neon"]
+        cases = (
+            "switch (self.id_) {"
+            + "".join(
+                f"case tiers::TierId::{name}: return std::forward<Visitor>(visitor)(detail::TokenFactory::make<{name}>());"
+                for name in names
+            )
+            + "}"
+        )
+        return re.sub(pattern, lambda _: cases, text)
+    if relative in {"core/bits/bit_word.hpp", "core/bits/bit_pattern.hpp"}:
+        if relative.endswith("bit_word.hpp"):
+            begin, end = text.index("template <class Spec>"), text.index("class BitWord {")
+            text = (
+                text[:begin]
+                + """template<class Spec> consteval std::string audit_spec() { return {}; }
+template<class T> struct StagedMember { using Value = T; unsigned low, width; bool flag; constexpr bool operator==(const StagedMember&) const = default; };
+namespace detail {
+template<class Spec, auto M> concept OwnMember = true;
+template<class Spec, auto M> consteval auto Descriptor() { return M; }
+template<auto M> using MemberValue = typename decltype(M)::Value;
+}
+template<class Spec>
+"""
+                + text[end:]
+            )
+        text = text.replace("std::meta::info", "auto")
+        text = text.replace(
+            "static_assert(audit_spec<Spec>().empty(), reflect::freeze_string(audit_spec<Spec>()));",
+            "static_assert(audit_spec<Spec>().empty());",
+        )
+        text = re.sub(
+            r"reflect::annotation_count_of<(Flag|Field)>\((\w+)\)",
+            lambda m: f"({m[2]}.flag ? {('1 : 0' if m[1] == 'Flag' else '0 : 1')})",
+            text,
+        )
+    return text

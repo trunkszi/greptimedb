@@ -3,40 +3,121 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '23 3 * * 1'
   workflow_dispatch:
+    inputs:
+      full_suite:
+        description: Run full matrix and non-core tests
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
+  FULL_SUITE: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_suite == true) }}
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 jobs:
+  classify:
+    runs-on: ubuntu-24.04
+    outputs:
+      run_cpp: ${{ steps.paths.outputs.run_cpp }}
+      docs_only: ${{ steps.paths.outputs.docs_only }}
+      cli_only: ${{ steps.paths.outputs.cli_only }}
+      toolchains: ${{ steps.paths.outputs.toolchains }}
+    steps:
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
+      - name: Classify changes
+        id: paths
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          run_cpp=true
+          docs_only=false
+          cli_only=false
+          toolchains='["clang-glibc","gcc-musl"]'
+          if [[ "$FULL_SUITE" == true ]]; then
+            toolchains='["gcc-glibc","clang-glibc","gcc-musl","clang-musl"]'
+          elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+            changes="$(mktemp -t greptimedb-paths.XXXXXXXX)"
+            trap 'rm "$changes"' EXIT
+            git diff --name-only --no-renames -z "$BASE_SHA" HEAD > "$changes"
+            if [[ -s "$changes" ]]; then
+              docs_only=true
+              cli_only=true
+              cli_re='^(do|scripts/cli/.*)$'
+              docs_re='^(README.*\.md|docs/.*|.*/README\.md)$'
+              while IFS= read -r -d '' file; do
+                if [[ ! "$file" =~ $cli_re ]]; then cli_only=false; fi
+                if [[ ! "$file" =~ $docs_re ]]; then docs_only=false; fi
+              done < "$changes"
+              if [[ "$docs_only" == true || "$cli_only" == true ]]; then run_cpp=false; fi
+            fi
+          fi
+          printf '%s\n' "run_cpp=$run_cpp" "docs_only=$docs_only" "cli_only=$cli_only" "toolchains=$toolchains" >> "$GITHUB_OUTPUT"
+
+  lightweight:
+    needs: classify
+    if: needs.classify.outputs.docs_only == 'true' || needs.classify.outputs.cli_only == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: scripts/cli/uv.lock
+      - name: Check documentation
+        if: needs.classify.outputs.docs_only == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git diff --name-only --diff-filter=ACMT --no-renames -z "$BASE_SHA" HEAD -- '*.md' |
+            xargs -0 -r uvx rumdl@0.3.2 check --no-cache -d MD013 --
+      - name: Check CLI
+        if: needs.classify.outputs.cli_only == 'true'
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 uv run --project scripts/cli --group dev --frozen pytest -q scripts/cli/tests
+          uv run --project scripts/cli --group dev --frozen ruff check --no-cache scripts/cli
+
   build-and-test:
+    needs: classify
+    if: needs.classify.outputs.run_cpp == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        toolchain: [gcc-glibc, clang-glibc, gcc-musl, clang-musl]
+        toolchain: ${{ fromJSON(needs.classify.outputs.toolchains) }}
     env:
       GRPCXX_TOOLCHAIN: ${{ matrix.toolchain }}
       CLANG_TIDY: clang-tidy-23
-      CCACHE_DIR: /home/runner/.cache/ccache
-      VCPKG_DEFAULT_BINARY_CACHE: /home/runner/.cache/vcpkg/archives
       VCPKG_FORCE_SYSTEM_BINARIES: '1'
       VCPKG_MAX_CONCURRENCY: '4'
-      GREPTIMEDB_E2E_REQUIRED: '1'
-      GREPTIMEDB_TEST_ENDPOINT: grpc://127.0.0.1:4001
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Install CMake 4.0+
         uses: lukka/get-cmake@latest
         with:
           cmakeVersion: latest
       - uses: astral-sh/setup-uv@v6
+        if: matrix.toolchain == 'clang-glibc' || env.FULL_SUITE == 'true'
         with:
           enable-cache: true
+          cache-dependency-glob: scripts/cli/uv.lock
       - name: Cache toolchains and build artifacts
         uses: actions/cache@v4
         with:
@@ -64,18 +145,24 @@ jobs:
           fi
           bash scripts/install-dependencies.sh --toolchain "$GRPCXX_TOOLCHAIN"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          mkdir -p "$HOME/.cache/vcpkg/archives" "$HOME/.cache/ccache"
+          export CCACHE_DIR="${CCACHE_DIR:-$HOME/.cache/ccache}"
+          export VCPKG_DEFAULT_BINARY_CACHE="${VCPKG_DEFAULT_BINARY_CACHE:-$HOME/.cache/vcpkg/archives}"
+          mkdir -p "$CCACHE_DIR" "$VCPKG_DEFAULT_BINARY_CACHE"
+          printf '%s\n' "CCACHE_DIR=$CCACHE_DIR" "VCPKG_DEFAULT_BINARY_CACHE=$VCPKG_DEFAULT_BINARY_CACHE" >> "$GITHUB_ENV"
       - name: Install clang-tidy-23
-        if: matrix.toolchain == 'clang-glibc'
+        if: env.FULL_SUITE == 'true' && matrix.toolchain == 'clang-glibc'
         run: |
           command -v gpg >/dev/null || sudo apt-get install -y --no-install-recommends gnupg
           curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
           echo "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" | sudo tee /etc/apt/sources.list.d/llvm.list >/dev/null
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang-tidy-23
-      - name: Start GreptimeDB and enable io_uring
+      - name: Enable io_uring for tests
+        if: env.FULL_SUITE == 'true' || matrix.toolchain == 'clang-glibc'
+        run: sudo sysctl -w kernel.io_uring_disabled=0
+      - name: Start GreptimeDB
+        if: env.FULL_SUITE == 'true'
         run: |
-          sudo sysctl -w kernel.io_uring_disabled=0
           docker run -d --name greptimedb-ci -p 127.0.0.1:4001:4001 \
             greptime/greptimedb:latest standalone start --grpc-bind-addr 0.0.0.0:4001
           for _ in $(seq 1 30); do
@@ -86,39 +173,55 @@ jobs:
             docker logs greptimedb-ci >&2 || true
             exit 1
           fi
+          printf '%s\n' 'GREPTIMEDB_E2E_REQUIRED=1' 'GREPTIMEDB_TEST_ENDPOINT=grpc://127.0.0.1:4001' >> "$GITHUB_ENV"
       - name: Check CLI and source contracts
+        if: matrix.toolchain == 'clang-glibc'
         run: |
-          bash -n build.py scripts/install-dependencies.sh .github/scripts/*.sh
+          bash -n "./do" scripts/install-dependencies.sh .github/scripts/*.sh
           .github/scripts/check-source-contracts.sh
-          uv run --directory scripts/cli ruff check .
-          uv run --directory scripts/cli pytest
-      - name: Check C++ formatting
-        if: matrix.toolchain == 'clang-glibc'
-        run: ./build.py format --check
-      - name: Build and run all tests including live Docker E2E
+          PYTHONDONTWRITEBYTECODE=1 uv run --project scripts/cli --group dev --frozen pytest -q scripts/cli/tests
+          uv run --project scripts/cli --group dev --frozen ruff check --no-cache scripts/cli
+          ./do format --check --incremental
+      - name: Build Debug
+        shell: bash
         run: |
-          mkdir -p "build/$GRPCXX_TOOLCHAIN/tmp"
-          cmake --preset "$GRPCXX_TOOLCHAIN"
-          cmake --build --preset "$GRPCXX_TOOLCHAIN" -j 4
-          ctest --preset "$GRPCXX_TOOLCHAIN" --timeout 20 -j 4 --output-on-failure
-      - name: Clang-tidy
+          set -euo pipefail
+          preset="$GRPCXX_TOOLCHAIN-debug"
+          options=()
+          if [[ "$FULL_SUITE" != true ]]; then
+            options+=(-DGREPTIMEDB_BUILD_BENCHMARKS=OFF -DGREPTIMEDB_BUILD_EXAMPLES=OFF)
+          fi
+          mkdir -p "build/$preset/tmp"
+          cmake --preset "$preset" "${options[@]}"
+          cmake --build --preset "$preset" -j 4
+      - name: Run core tests
+        if: env.FULL_SUITE != 'true' && matrix.toolchain == 'clang-glibc'
+        run: ctest --preset clang-glibc-debug --timeout 20 -j 2 --output-on-failure --no-tests=error -LE '^(docker|e2e|example|source)$'
+      - name: List CLI build targets
         if: matrix.toolchain == 'clang-glibc'
+        run: ./do build --list --preset clang-glibc-debug
+      - name: Run the full suite
+        if: env.FULL_SUITE == 'true'
+        run: ctest --preset "$GRPCXX_TOOLCHAIN-debug" --timeout 20 -j 4 --output-on-failure --no-tests=error
+      - name: Clang-tidy analyzer
+        if: env.FULL_SUITE == 'true' && matrix.toolchain == 'clang-glibc'
         run: |
           clang-tidy-23 --version
-          ./build.py tidy --preset clang-glibc
+          ./do verify analyzer --preset clang-glibc-debug --all -j 4
       - name: Benchmark smoke
+        if: env.FULL_SUITE == 'true'
         run: |
           for target in bench_column_buf bench_reflected_row bench_arrow_ipc_codec bench_streaming_loopback; do
-            ./build.py bench --preset "$GRPCXX_TOOLCHAIN" --no-build -t "$target" -- --benchmark_min_time=0.01s
+            ./do bench --preset "$GRPCXX_TOOLCHAIN-debug" --no-build -t "$target" -- --benchmark_min_time=0.01s
           done
       - name: Run ASan and UBSan tests
-        if: matrix.toolchain == 'gcc-glibc' || matrix.toolchain == 'clang-glibc'
+        if: env.FULL_SUITE == 'true' && (matrix.toolchain == 'gcc-glibc' || matrix.toolchain == 'clang-glibc')
         run: |
-          if [[ "$GRPCXX_TOOLCHAIN" == gcc-glibc ]]; then preset=gcc-asan; else preset=clang-asan; fi
+          preset="$GRPCXX_TOOLCHAIN-asan-ubsan"
           mkdir -p "build/$preset/tmp"
           cmake --preset "$preset"
           cmake --build --preset "$preset" -j 4
-          ctest --preset "$preset" --timeout 20 -j 4 --output-on-failure
+          ctest --preset "$preset" --timeout 20 -j 4 --output-on-failure --no-tests=error
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@v4

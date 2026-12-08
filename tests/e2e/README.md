@@ -1,10 +1,10 @@
 # Live GreptimeDB round trips
 
 ```sh
-./build.py test -j 2
-GREPTIMEDB_E2E_REQUIRED=1 ctest --test-dir build/gcc-glibc -R e2e -V
+./do test -t e2e.greptimedb.docker -j 2
+GREPTIMEDB_E2E_REQUIRED=1 ctest --test-dir build/clang-glibc-release -R '^e2e\.greptimedb\.docker$' --no-tests=error -V
 GREPTIMEDB_TEST_ENDPOINT=grpc://127.0.0.1:4001 GREPTIMEDB_E2E_REQUIRED=1 \
-  ctest --test-dir build/gcc-glibc -R e2e -V
+  ctest --test-dir build/clang-glibc-release -R '^e2e\.greptimedb\.docker$' --no-tests=error -V
 ```
 
 Without an explicit endpoint, the suite starts or reuses `greptimedb-cxx-e2e`

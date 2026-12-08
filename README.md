@@ -75,36 +75,38 @@ annotations; a stock compiler with partial C++26 support is insufficient.
 CMake 4.0 or newer and Ninja are required.
 CMake resolves ABI-compatible installed packages for the selected toolchain.
 
-`build.py` is an executable Bash launcher for a uv-managed Python CLI, not a
-Python script. It installs uv when absent and uses CMake from PATH.
-`./scripts/install-dependencies.sh` installs the selected reflection compiler
-for `gcc-glibc`, `clang-glibc`, `gcc-musl`, or `clang-musl` and provisions missing
-overlay ports. `./build.py setup` installs ABI-matched dependencies through vcpkg
-and configures the selected preset. The installer preserves CMake 4.4.5 or newer; AddressSanitizer
-presets use glibc.
+`./do` runs the shared Python CLI with uv and uses CMake from PATH.
+`./scripts/install-dependencies.sh` provisions the selected reflection compiler
+and missing overlay ports. Use `./do setup --ensure` to provision the CLI's
+selected toolchain. CMake installs manifest dependencies during configuration.
 
 All presets use vcpkg manifest mode. Put overlay ports in `$HOME/.local/vcpkg`
 (`VCPKG_OVERLAY_PORTS`); each preset owns its `build/<preset>/vcpkg_installed`
 tree and shares the binary cache under `$HOME/.cache/vcpkg/archives`.
 
 ```sh
-./build.py --help
-./build.py build
-./build.py test
-./build.py test --target test_proto_smoke
-./build.py test --target test_ipc_codec
-./build.py test --cli-only
-./build.py --format json test --no-build --filter test_ipc_codec
-./build.py build -t example_02_reflected_row_and_zero_copy_views -j 2
-./build.py bench --list
-./build.py bench -t bench_arrow_ipc_codec
-./build.py format --check src tests
+./do --help
+./do build --preset clang-glibc-debug -t test_proto_smoke
+./do test --preset clang-glibc-debug -t unit.library.proto.smoke
+./do test --preset clang-glibc-debug -t unit.flight.ipc.scenario
+uv run --project scripts/cli --group dev --frozen pytest -q scripts/cli/tests
+./do build -t example_02_reflected_row_and_zero_copy_views -j 2
+./do bench --list
+./do bench -t bench_arrow_ipc_codec
+./do format --check src tests
 .github/scripts/check-source-contracts.sh
 ```
 
-Bare `./build.py` selects `build`. An unfiltered `test` configures/builds, runs
-CTest, and then runs the Python CLI tests. Test target, regex, and label filters
-select C++ tests only. Artifacts land in `build/<preset>/bin/`.
+Build and test commands take explicit selectors. Binaries are under
+`build/<preset>/bin/`. Use `./do verify analyzer --preset clang-glibc-debug
+--probe src` to run the reflection-aware analyzer on the configured source
+directory.
+
+Routine CI runs core tests with `clang-glibc-debug` and checks compilation with
+`gcc-musl-debug`. Documentation-only and CLI-only pull requests run their
+respective checks. The weekly schedule and manual `full_suite` run the four
+Debug presets, Docker end-to-end tests, the analyzer, benchmark smoke tests,
+and both glibc ASan/UBSan presets.
 
 | Preset | Configuration |
 | --- | --- |
@@ -116,10 +118,9 @@ select C++ tests only. Artifacts land in `build/<preset>/bin/`.
 | `clang-musl` | Clang P2996 against the musl sysroot and `build/<preset>/vcpkg_installed` |
 | `gcc-musl` | GCC 16 against the musl sysroot and `build/<preset>/vcpkg_installed` |
 
-The project default is `gcc-glibc`: use `cmake --preset gcc-glibc` to configure
-and `ctest --preset gcc-glibc` to test.
+The CLI defaults to `clang-glibc-release`. Add `--debug` for Debug or `--dev` for ASan/UBSan.
 
-Select a preset with `./build.py --preset <name> build`. Installed consumers
+Select a preset with `./do build --preset <name> -t test_proto_smoke`. Installed consumers
 use `find_package(greptimedb CONFIG REQUIRED)` and the exported SDK targets.
 The overlay port fetches greptime-proto at
 `acb247415b8f4c2f0750783dab4e1f38c71f5860` and configures `GREPTIME_PROTO_DIR`
@@ -129,10 +130,10 @@ tree, not checked into this repository.
 Require live GreptimeDB round trips after building:
 
 ```sh
-./build.py test -j 2
-GREPTIMEDB_E2E_REQUIRED=1 ctest --test-dir build/gcc-glibc -R e2e -V
+./do test -t e2e.greptimedb.docker -j 2
+GREPTIMEDB_E2E_REQUIRED=1 ctest --test-dir build/clang-glibc-release -R '^e2e\.greptimedb\.docker$' --no-tests=error -V
 GREPTIMEDB_TEST_ENDPOINT=grpc://127.0.0.1:4001 GREPTIMEDB_E2E_REQUIRED=1 \
-  ctest --test-dir build/gcc-glibc -R e2e -V
+  ctest --test-dir build/clang-glibc-release -R '^e2e\.greptimedb\.docker$' --no-tests=error -V
 ```
 
 Without an endpoint, the suite starts or reuses the `greptimedb-cxx-e2e` Docker
@@ -224,7 +225,7 @@ and unmodified while its views are in use.
 ## Runnable examples
 
 All ten examples are registered by the root CMake build. Binaries are under
-`build/<preset>/bin/`; `./build.py test --filter '^example\.'` runs their
+`build/<preset>/bin/`; `./do test -R '^example\.'` runs their
 offline integration assertions. Examples use local data or caller-driven mock
 HTTP/2 peers. Setting `GREPTIMEDB_ENDPOINT` adds a read-only health probe in
 examples 01, 07, 08, and 09; example 05 instead writes to the live
@@ -245,9 +246,9 @@ examples 01, 07, 08, and 09; example 05 instead writes to the live
 
 ## Benchmark suites
 
-Use `./build.py bench -t <binary>`; Google Benchmark arguments follow `--`.
+Use `./do bench -t <binary>`; Google Benchmark arguments follow `--`.
 The CLI enables `GREPTIMEDB_BUILD_BENCHMARKS`; its default target is
-`bench_column_buf`. Use `./build.py bench --list` to inspect available targets.
+`bench_column_buf`. Use `./do bench --list` to inspect available targets.
 
 | CMake target and binary | Workload |
 | --- | --- |
@@ -277,4 +278,4 @@ Installed consumers use `find_package(greptimedb CONFIG REQUIRED)` and
 | `greptimedb::client` | Unary Client, DDL helpers, PromQL, health, and stream factories |
 | `greptimedb::threading` | ThreadLocalClient and WorkerClient caches/leases |
 
-See the [CLI guide](scripts/cli/README.md) for command options.
+Run `./do --help` for command options.

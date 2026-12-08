@@ -1,6 +1,6 @@
 /** SQL DoGet with real Zstd-compressed Arrow IPC, metadata-only DML results,
  * and PromQL instant/range queries. Both HTTP/2 peers progress on this thread.
- * ./build.py test -R example_07
+ * ./do test -t example.07_arrow_flight_doget_and_promql
  * GREPTIMEDB_ENDPOINT adds a live health probe without executing live writes.
  */
 #include "client_example_support.h"

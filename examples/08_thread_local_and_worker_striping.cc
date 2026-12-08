@@ -2,7 +2,7 @@
  * Share the managers instead: each OS thread lazily creates its own clients.
  * The application creates three worker threads; each drives both TCP HTTP/2
  * peers inline. No server thread or GreptimeDB installation is required.
- * ./build.py test -R example_08
+ * ./do test -t example.08_thread_local_and_worker_striping
  * GREPTIMEDB_ENDPOINT optionally adds a live health probe on the main thread.
  */
 #include "client_example_support.h"

@@ -23,7 +23,7 @@ Regenerate from the repository root with an environment containing
 python tests/units/flight/fixtures/generate.py
 ```
 
-After `./build.py test`, check the exported C++ frames using that same optional
+After `./do test -t unit.flight.ipc.scenario`, check the exported C++ frames using that same optional
 Python environment:
 
 ```sh

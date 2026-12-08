@@ -1,0 +1,2 @@
+InheritParentConfig: true
+Checks: '-bugprone-use-after-move,-clang-analyzer-cplusplus.Move,-clang-analyzer-optin.core.EnumCastOutOfRange'

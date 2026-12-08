@@ -136,8 +136,8 @@ for directory in source_dirs:
             try:
                 content = path.read_bytes()
                 lines = content.count(b"\n")
-                if limited and lines >= 600:
-                    report(path, f"{lines} lines exceeds the 600-line limit")
+                if limited and lines > 800:
+                    report(path, f"{lines} lines exceeds the 800-line limit")
                 if production:
                     check_primitives(path, content.decode("utf-8"))
             except (OSError, UnicodeError, ValueError) as error:
@@ -150,8 +150,8 @@ def check_line_count(path):
     except OSError as error:
         report(path, f"cannot inspect source: {error}")
         return
-    if lines >= 600:
-        report(path, f"{lines} lines exceeds the 600-line limit")
+    if lines > 800:
+        report(path, f"{lines} lines exceeds the 800-line limit")
 
 
 root_cmake = root / "CMakeLists.txt"

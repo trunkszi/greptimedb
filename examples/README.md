@@ -7,11 +7,10 @@ server on the calling thread. No external database or server process is needed.
 Example 08 creates three application OS workers; each owns and drives its own
 TCP clients and server peers.
 
-Build and run all ten examples with the SDK tests:
+Build and run all ten offline example tests:
 
 ```sh
-./build.py test -j 2
-./build.py test --label example -j 2
+./do test -L '^example$' -j 2
 ```
 
 Examples are built by default; configure `GREPTIMEDB_BUILD_EXAMPLES=OFF` to omit
@@ -58,7 +57,7 @@ its borrowed views.
 To run one executable directly:
 
 ```sh
-./build.py build --target example_05_stream_inserter_and_backpressure -j 2
+./do build --target example_05_stream_inserter_and_backpressure -j 2
 ./build/gcc-glibc/bin/example_05_stream_inserter_and_backpressure
 ```
 

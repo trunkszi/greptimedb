@@ -1,5 +1,5 @@
 /** Offline unary health, DDL, columnar/row CRUD and multi-table ingestion.
- * ./build.py test -R example_01
+ * ./do test -t example.01_quickstart_unary_ddl_and_crud
  * GREPTIMEDB_ENDPOINT=grpc://localhost:4001 adds a read-only live health probe;
  * all DDL and writes always go to the caller-driven in-memory HTTP/2 peer. */
 #include "client_example_support.h"

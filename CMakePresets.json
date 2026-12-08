@@ -241,6 +241,84 @@
       "inherits": "gcc-glibc",
       "displayName": "GCC glibc manifest alias",
       "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "clang-glibc-debug",
+      "inherits": "clang-glibc",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "VCPKG_MANIFEST_FEATURES": "tests;benchmarks"
+      }
+    },
+    {
+      "name": "clang-glibc-release",
+      "inherits": "clang-glibc",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VCPKG_MANIFEST_FEATURES": "tests;benchmarks"
+      }
+    },
+    {
+      "name": "gcc-glibc-debug",
+      "inherits": "gcc-glibc",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "VCPKG_MANIFEST_FEATURES": "tests;benchmarks"
+      }
+    },
+    {
+      "name": "gcc-glibc-release",
+      "inherits": "gcc-glibc",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VCPKG_MANIFEST_FEATURES": "tests;benchmarks"
+      }
+    },
+    {
+      "name": "clang-musl-debug",
+      "inherits": "clang-musl",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "VCPKG_MANIFEST_FEATURES": "tests;benchmarks"
+      }
+    },
+    {
+      "name": "clang-musl-release",
+      "inherits": "clang-musl",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VCPKG_MANIFEST_FEATURES": "tests;benchmarks"
+      }
+    },
+    {
+      "name": "gcc-musl-debug",
+      "inherits": "gcc-musl",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "VCPKG_MANIFEST_FEATURES": "tests;benchmarks"
+      }
+    },
+    {
+      "name": "gcc-musl-release",
+      "inherits": "gcc-musl",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VCPKG_MANIFEST_FEATURES": "tests;benchmarks"
+      }
+    },
+    {
+      "name": "clang-glibc-asan-ubsan",
+      "inherits": "clang-asan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "gcc-glibc-asan-ubsan",
+      "inherits": "gcc-asan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
     }
   ],
   "buildPresets": [
@@ -278,6 +356,56 @@
       "name": "gcc-glibc-vcpkg",
       "configurePreset": "gcc-glibc-vcpkg",
       "jobs": 4
+    },
+    {
+      "name": "clang-glibc-debug",
+      "configurePreset": "clang-glibc-debug",
+      "jobs": 4
+    },
+    {
+      "name": "clang-glibc-release",
+      "configurePreset": "clang-glibc-release",
+      "jobs": 4
+    },
+    {
+      "name": "gcc-glibc-debug",
+      "configurePreset": "gcc-glibc-debug",
+      "jobs": 4
+    },
+    {
+      "name": "gcc-glibc-release",
+      "configurePreset": "gcc-glibc-release",
+      "jobs": 4
+    },
+    {
+      "name": "clang-musl-debug",
+      "configurePreset": "clang-musl-debug",
+      "jobs": 4
+    },
+    {
+      "name": "clang-musl-release",
+      "configurePreset": "clang-musl-release",
+      "jobs": 4
+    },
+    {
+      "name": "gcc-musl-debug",
+      "configurePreset": "gcc-musl-debug",
+      "jobs": 4
+    },
+    {
+      "name": "gcc-musl-release",
+      "configurePreset": "gcc-musl-release",
+      "jobs": 4
+    },
+    {
+      "name": "clang-glibc-asan-ubsan",
+      "configurePreset": "clang-glibc-asan-ubsan",
+      "jobs": 4
+    },
+    {
+      "name": "gcc-glibc-asan-ubsan",
+      "configurePreset": "gcc-glibc-asan-ubsan",
+      "jobs": 4
     }
   ],
   "testPresets": [
@@ -289,7 +417,8 @@
       },
       "execution": {
         "timeout": 20,
-        "jobs": 4
+        "jobs": 4,
+        "noTestsAction": "error"
       }
     },
     {
@@ -300,7 +429,8 @@
       },
       "execution": {
         "timeout": 20,
-        "jobs": 4
+        "jobs": 4,
+        "noTestsAction": "error"
       }
     },
     {
@@ -311,7 +441,8 @@
       },
       "execution": {
         "timeout": 20,
-        "jobs": 4
+        "jobs": 4,
+        "noTestsAction": "error"
       }
     },
     {
@@ -322,7 +453,8 @@
       },
       "execution": {
         "timeout": 20,
-        "jobs": 4
+        "jobs": 4,
+        "noTestsAction": "error"
       }
     },
     {
@@ -333,7 +465,8 @@
       },
       "execution": {
         "timeout": 20,
-        "jobs": 4
+        "jobs": 4,
+        "noTestsAction": "error"
       }
     },
     {
@@ -344,7 +477,8 @@
       },
       "execution": {
         "timeout": 20,
-        "jobs": 4
+        "jobs": 4,
+        "noTestsAction": "error"
       }
     },
     {
@@ -355,7 +489,128 @@
       },
       "execution": {
         "timeout": 20,
-        "jobs": 4
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "clang-glibc-debug",
+      "configurePreset": "clang-glibc-debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 20,
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "clang-glibc-release",
+      "configurePreset": "clang-glibc-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 20,
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "gcc-glibc-debug",
+      "configurePreset": "gcc-glibc-debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 20,
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "gcc-glibc-release",
+      "configurePreset": "gcc-glibc-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 20,
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "clang-musl-debug",
+      "configurePreset": "clang-musl-debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 20,
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "clang-musl-release",
+      "configurePreset": "clang-musl-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 20,
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "gcc-musl-debug",
+      "configurePreset": "gcc-musl-debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 20,
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "gcc-musl-release",
+      "configurePreset": "gcc-musl-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 20,
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "clang-glibc-asan-ubsan",
+      "configurePreset": "clang-glibc-asan-ubsan",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 20,
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "gcc-glibc-asan-ubsan",
+      "configurePreset": "gcc-glibc-asan-ubsan",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 20,
+        "jobs": 4,
+        "noTestsAction": "error"
       }
     }
   ]

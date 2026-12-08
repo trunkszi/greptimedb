@@ -1,20 +1,20 @@
 # SDK microbenchmarks
 
-Run benchmarks through the build CLI. The default remains `bench_column_buf`.
+Run benchmarks through the build CLI. Select a benchmark target explicitly.
 
 ```sh
-./build.py bench
-./build.py bench --list
-./build.py bench -t bench_reflected_row
-./build.py bench -t bench_arrow_ipc_codec
-./build.py bench -t bench_streaming_loopback
-./build.py bench -t bench_arrow_ipc_codec -- --benchmark_filter=Zstd
+./do bench -t bench_column_buf
+./do bench --list
+./do bench -t bench_reflected_row
+./do bench -t bench_arrow_ipc_codec
+./do bench -t bench_streaming_loopback
+./do bench -t bench_arrow_ipc_codec -- --benchmark_filter=Zstd
 ```
 
 Each target links Google Benchmark and inherits the SDK's C++26 reflection and
 `-fno-exceptions` compile options. Failures mark the affected benchmark with
 `SkipWithError`; inspect benchmark errors as well as the process exit status.
-The CLI's default GCC preset is a Debug build. These are local development
+The CLI's default preset is `clang-glibc-release`. These are local development
 measurements; compare results using the same build configuration and host.
 
 | Target | Measured operations |
