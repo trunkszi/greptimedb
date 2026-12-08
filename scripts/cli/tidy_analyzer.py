@@ -17,14 +17,16 @@ from .engine_contract import VerifyGateResult, VerifyRequest, load_repo_spec
 from .tidy_stage import stage_sources, strip_reflection_annotations
 from .utils import find_clang_tool, get_build_concurrency, prepare_build_environment
 
-DIAGNOSTIC_CHECK_RE = re.compile(r"(?:warning|error):\s+.*\[([^\],\s]+)(?:,[^\]]*)?\]\s*$")
-LOCATION_DIAG_RE = re.compile(r"^([^:\n]+):(\d+):(\d+):\s+(warning|error):\s+(.*)\[([^\],\s]+)(?:,[^\]]*)?\]\s*$")
-BARE_LOCATION_RE = re.compile(r"^([^:\n]+):(\d+):(\d+):\s+(warning|error):\s+(.*)$")
-NOTE_LOCATION_RE = re.compile(r"^([^:\n]+):(\d+):(\d+):\s+note:\s+(.*)$")
-LOCATION_PREFIX_RE = re.compile(r"^[^:\n]+:\d+:\d+:\s+(?:warning|error|note):\s+")
+__all__ = ("REFLECTION_ANALYZER_SKIP_TUS", "run_analyzer", "run_tidy_commands", "tidy_checks")
+
+_DIAGNOSTIC_CHECK_RE = re.compile(r"(?:warning|error):\s+.*\[([^\],\s]+)(?:,[^\]]*)?\]\s*$")
+_LOCATION_DIAG_RE = re.compile(r"^([^:\n]+):(\d+):(\d+):\s+(warning|error):\s+(.*)\[([^\],\s]+)(?:,[^\]]*)?\]\s*$")
+_BARE_LOCATION_RE = re.compile(r"^([^:\n]+):(\d+):(\d+):\s+(warning|error):\s+(.*)$")
+_NOTE_LOCATION_RE = re.compile(r"^([^:\n]+):(\d+):(\d+):\s+note:\s+(.*)$")
+_LOCATION_PREFIX_RE = re.compile(r"^[^:\n]+:\d+:\d+:\s+(?:warning|error|note):\s+")
 
 _DIAG_TOKENS = "^^ [[= [: std::meta define_static_ meta/meta"
-REFLECTION_DIAGNOSTIC_MARKERS = (
+_REFLECTION_DIAGNOSTIC_MARKERS = (
     *_DIAG_TOKENS.split(),
     "no member named 'meta' in namespace 'std'",
     "template for",
@@ -42,7 +44,7 @@ _SEED_TOKENS = (
     "DescribeRow TableName ColumnMeta ValidCoefficient annotations.h reflected_row.h reflected_column.h "
     "wire_row_view.h bench_fixture.h TidyMember_"
 )
-_REFLECTION_SEED_MARKERS = (*REFLECTION_DIAGNOSTIC_MARKERS, *_SEED_TOKENS.split())
+_REFLECTION_SEED_MARKERS = (*_REFLECTION_DIAGNOSTIC_MARKERS, *_SEED_TOKENS.split())
 
 _SKIP_ROW = "Uses annotations.h/reflected_row.h P2996 ^^ and splices."
 _SKIP_TRANSITIVE = "Transitively includes annotations.h/reflected_row.h P2996 syntax."
@@ -95,11 +97,11 @@ class _DiagnosticBlock:
     note_locations: set[tuple[str, int]] = field(default_factory=set)
 
     def body(self) -> str:
-        return "\n".join(LOCATION_PREFIX_RE.sub("", line) for line in self.lines)
+        return "\n".join(_LOCATION_PREFIX_RE.sub("", line) for line in self.lines)
 
 
 def _has_direct_marker(text: str) -> bool:
-    return any(marker in text for marker in REFLECTION_DIAGNOSTIC_MARKERS)
+    return any(marker in text for marker in _REFLECTION_DIAGNOSTIC_MARKERS)
 
 
 def _is_reflection_seed(text: str) -> bool:
@@ -133,7 +135,7 @@ def _parse_diagnostic_blocks(output: str) -> tuple[list[_DiagnosticBlock], list[
                 current = None
             unlocated.append(line)
             continue
-        if m := LOCATION_DIAG_RE.match(line):
+        if m := _LOCATION_DIAG_RE.match(line):
             if current is not None:
                 blocks.append(current)
             chk, dfile = m.group(6), Path(m.group(1))
@@ -141,12 +143,12 @@ def _parse_diagnostic_blocks(output: str) -> tuple[list[_DiagnosticBlock], list[
             keep = chk.startswith("clang-diagnostic-") and not ext_warn
             current = _DiagnosticBlock(m.group(1), int(m.group(2)), m.group(5), line, [line]) if keep else None
             continue
-        if bare := BARE_LOCATION_RE.match(line):
+        if bare := _BARE_LOCATION_RE.match(line):
             if current is not None:
                 blocks.append(current)
             current = _DiagnosticBlock(bare.group(1), int(bare.group(2)), bare.group(5), line, [line])
             continue
-        if check := DIAGNOSTIC_CHECK_RE.search(line):
+        if check := _DIAGNOSTIC_CHECK_RE.search(line):
             if current is not None:
                 blocks.append(current)
                 current = None
@@ -155,7 +157,7 @@ def _parse_diagnostic_blocks(output: str) -> tuple[list[_DiagnosticBlock], list[
             continue
         if current is not None:
             current.lines.append(line)
-            if note := NOTE_LOCATION_RE.match(line):
+            if note := _NOTE_LOCATION_RE.match(line):
                 current.notes.add(note.group(1))
                 current.note_locations.add((note.group(1), int(note.group(2))))
     if current is not None:
@@ -244,7 +246,7 @@ def _classify_clang_diagnostics(output: str) -> tuple[bool, list[str]]:
     return bool(blocks and not unsuppressed), unsuppressed
 
 
-def is_reflection_clang_tidy(clang_tidy: str, directory: Path | None = None, *, env=None) -> bool:
+def _is_reflection_clang_tidy(clang_tidy: str, directory: Path | None = None, *, env=None) -> bool:
     """Return True when clang-tidy natively parses C++26 P2996 reflection syntax."""
     try:
         directory = directory if directory is not None else utils.PROJECT_ROOT / "build"
@@ -266,7 +268,7 @@ def _extract_non_clang_diagnostics(output: str) -> list[str]:
     return [
         ln
         for ln in output.splitlines()
-        if (m := DIAGNOSTIC_CHECK_RE.search(ln)) and not m[1].startswith("clang-diagnostic-")
+        if (m := _DIAGNOSTIC_CHECK_RE.search(ln)) and not m[1].startswith("clang-diagnostic-")
     ]
 
 
@@ -333,7 +335,7 @@ def _native_syntax_agrees(arguments: list[str], cwd: str, env) -> tuple[bool, st
     return agreed, output
 
 
-def analyzer_result(
+def _analyzer_result(
     path: Path,
     output: str,
     status: int,
@@ -354,7 +356,7 @@ def analyzer_result(
     return False, "", reason
 
 
-def clang_database(entries: list[dict], tool: str, *, capable: bool = False) -> list[dict]:
+def _clang_database(entries: list[dict], tool: str, *, capable: bool = False) -> list[dict]:
     """Translate GCC driver flags and strip reflection flags unsupported by clang-tidy."""
     translated, seen = [], set()
     stripped = {"-freflection-latest"} if capable else {"-freflection-latest", "-freflection", "-DFMT_HEADER_ONLY=1"}
@@ -466,7 +468,7 @@ def run_analyzer(request: VerifyRequest) -> VerifyGateResult:
         raise ValueError("clang-tidy is unavailable")
     env = prepare_build_environment(directory, spec, request.preset)
     jobs = get_build_concurrency(spec, request.jobs)
-    capable = is_reflection_clang_tidy(tool, directory, env=env)
+    capable = _is_reflection_clang_tidy(tool, directory, env=env)
     extra = (
         ["--extra-arg=-freflection", "--warnings-as-errors=*"]
         if capable
@@ -475,7 +477,7 @@ def run_analyzer(request: VerifyRequest) -> VerifyGateResult:
     coverage, failures = [], []
     with TemporaryDirectory(prefix="greptimedb-tidy-", dir=directory) as temporary:
         scratch = Path(temporary)
-        translated = clang_database(list(entries.values()), tool, capable=capable)
+        translated = _clang_database(list(entries.values()), tool, capable=capable)
         if not capable:
             out.info("Stock analyzer stages reflection syntax and checks skipped units with the native compiler.")
             translated = stage_sources(translated, scratch)
@@ -501,7 +503,7 @@ def run_analyzer(request: VerifyRequest) -> VerifyGateResult:
                     verified, native_output = _native_syntax_agrees(
                         _syntax_only_arguments(arguments), entry["directory"], env
                     )
-            failed, display, reason = analyzer_result(
+            failed, display, reason = _analyzer_result(
                 path, combined, result.return_code, capable, compiler_verified=verified, native_output=native_output,
             )
             relative = path.relative_to(request.project_root).as_posix()

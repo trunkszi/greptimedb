@@ -3,10 +3,12 @@
 from .engine_contract import VerifyGateResult, VerifyRequest
 from .tidy_analyzer import run_analyzer
 
+_GATES = ("all", "analyzer", "contracts", "tier1")
+
 
 def greptimedb_verify_hook(request: VerifyRequest) -> VerifyGateResult:
-    if request.gate not in {"contracts", "analyzer", "tier1", "all"}:
-        raise ValueError(f"Unknown verification gate: {request.gate}")
+    if request.gate not in _GATES:
+        raise ValueError(f"Unknown verification gate: {request.gate}; choose {', '.join(_GATES)}")
     artifacts, summary = (), {}
     if request.gate != "analyzer":
         gate = request.project_root / ".github/scripts/check-source-contracts.sh"
