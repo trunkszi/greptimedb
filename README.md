@@ -246,9 +246,10 @@ examples 01, 07, 08, and 09; example 05 instead writes to the live
 
 ## Benchmark suites
 
-Use `./do bench -t <binary>`; Google Benchmark arguments follow `--`.
-The CLI enables `GREPTIMEDB_BUILD_BENCHMARKS`; its default target is
-`bench_column_buf`. Use `./do bench --list` to inspect available targets.
+The CLI enables `GREPTIMEDB_BUILD_BENCHMARKS`. Select a binary with
+`./do bench -t <binary>`, list targets with `./do bench --list`, or run all
+targets with `./do bench --all`. For example, run `./do bench -t bench_column_buf`.
+Pass Google Benchmark arguments after `--`.
 
 | CMake target and binary | Workload |
 | --- | --- |

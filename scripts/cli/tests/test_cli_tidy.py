@@ -124,14 +124,14 @@ def test_clang_database_retains_native_flags_and_rejects_missing_commands(projec
         "file": str(source),
         "arguments": ["clang++", "-std=c++26", "-freflection-latest", "-DFMT_HEADER_ONLY=1", "-c", str(source)],
     }
-    translated = tidy_analyzer.clang_database([entry, entry], "clang-tidy", capable=False)
+    translated = tidy_analyzer._clang_database([entry, entry], "clang-tidy", capable=False)
     assert len(translated) == 1
     assert "-freflection-latest" not in translated[0]["arguments"]
     assert "-DFMT_HEADER_ONLY=1" not in translated[0]["arguments"]
-    native = tidy_analyzer.clang_database([entry], "clang-tidy", capable=True)
+    native = tidy_analyzer._clang_database([entry], "clang-tidy", capable=True)
     assert "-DFMT_HEADER_ONLY=1" in native[0]["arguments"]
     with pytest.raises(ValueError, match="Missing compiler command"):
-        tidy_analyzer.clang_database([{"directory": str(project), "file": str(source)}], "clang-tidy")
+        tidy_analyzer._clang_database([{"directory": str(project), "file": str(source)}], "clang-tidy")
 
 
 def test_tidy_reports_all_selected_translation_units(project, monkeypatch):
@@ -146,7 +146,7 @@ def test_tidy_reports_all_selected_translation_units(project, monkeypatch):
         entries.append({"directory": str(project), "file": str(file), "arguments": ["clang++", "-c", str(file)]})
     (directory / "compile_commands.json").write_text(json.dumps(entries))
     monkeypatch.setattr(tidy_analyzer, "find_clang_tool", lambda name, _: name)
-    monkeypatch.setattr(tidy_analyzer, "is_reflection_clang_tidy", lambda *args, **kwargs: False)
+    monkeypatch.setattr(tidy_analyzer, "_is_reflection_clang_tidy", lambda *args, **kwargs: False)
     visited = []
 
     def error(args, env):
@@ -238,17 +238,17 @@ def test_analyzer_residual_errors_require_explicit_tu_allowlist(project, monkeyp
     path = project / "src/reflected.cc"
     output = "src/annotations.h:1:1: error: no member named 'meta' in namespace 'std' [clang-diagnostic-error]\n"
     default = tidy_analyzer._REFLECTION_ONLY_SKIP
-    assert tidy_analyzer.analyzer_result(path, output, 1, compiler_verified=True) == (False, "", default)
+    assert tidy_analyzer._analyzer_result(path, output, 1, compiler_verified=True) == (False, "", default)
     monkeypatch.setattr(tidy_analyzer, "REFLECTION_ANALYZER_SKIP_TUS", {"src/reflected.cc": "Uses ^^"})
-    assert tidy_analyzer.analyzer_result(path, output, 1, compiler_verified=True) == (False, "", "Uses ^^")
-    assert tidy_analyzer.analyzer_result(path, "", 0) == (False, "", "")
-    assert tidy_analyzer.analyzer_result(project / "src/other.cc", output, 1, compiler_verified=True) == (
+    assert tidy_analyzer._analyzer_result(path, output, 1, compiler_verified=True) == (False, "", "Uses ^^")
+    assert tidy_analyzer._analyzer_result(path, "", 0) == (False, "", "")
+    assert tidy_analyzer._analyzer_result(project / "src/other.cc", output, 1, compiler_verified=True) == (
         False,
         "",
         default,
     )
     missing = "src/annotations.h:2:1: fatal error: 'missing.h' file not found\n"
-    assert tidy_analyzer.analyzer_result(path, output + missing, 1)[0]
+    assert tidy_analyzer._analyzer_result(path, output + missing, 1)[0]
 
 
 def test_tidy_prints_explicit_analyzer_coverage(project, monkeypatch):
@@ -260,7 +260,7 @@ def test_tidy_prints_explicit_analyzer_coverage(project, monkeypatch):
     entries = [{"directory": str(project), "file": str(source), "arguments": ["clang++", "-c", str(source)]}]
     (directory / "compile_commands.json").write_text(json.dumps(entries))
     monkeypatch.setattr(tidy_analyzer, "find_clang_tool", lambda name, _: name)
-    monkeypatch.setattr(tidy_analyzer, "is_reflection_clang_tidy", lambda *args, **kwargs: False)
+    monkeypatch.setattr(tidy_analyzer, "_is_reflection_clang_tidy", lambda *args, **kwargs: False)
     monkeypatch.setattr(tidy_analyzer, "REFLECTION_ANALYZER_SKIP_TUS", {"src/reflected.cc": "Uses ^^"})
     noise = "src/annotations.h:1:1: error: no member named 'meta' in namespace 'std' [clang-diagnostic-error]\n"
     monkeypatch.setattr(tidy_analyzer, "_run_analyzer_command", lambda *a, **kw: Result(exited=1, stdout=noise, stderr=""))

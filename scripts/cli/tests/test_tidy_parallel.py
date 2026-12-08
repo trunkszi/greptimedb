@@ -42,8 +42,8 @@ def test_parallel_analyzers_keep_results_in_input_order(monkeypatch):
 def test_reflection_only_parser_errors_skip_unlisted_units(project):
     path = project / "src/transitive.cc"
     output = "src/annotations.h:1:1: error: no member named 'meta' in namespace 'std' [clang-diagnostic-error]\n"
-    assert tidy_analyzer.analyzer_result(path, output, 1)[0] is True
-    failed, display, reason = tidy_analyzer.analyzer_result(path, output, 1, compiler_verified=True)
+    assert tidy_analyzer._analyzer_result(path, output, 1)[0] is True
+    failed, display, reason = tidy_analyzer._analyzer_result(path, output, 1, compiler_verified=True)
     assert failed is False
     assert display == ""
     assert reason == tidy_analyzer._REFLECTION_ONLY_SKIP
@@ -54,9 +54,9 @@ def test_non_reflection_diagnostics_remain_failures(project):
     error = "src/transitive.cc:1:1: error: use of undeclared identifier 'foo' [clang-diagnostic-error]\n"
     warning = "src/transitive.cc:4:1: warning: Use of memory after it is moved [clang-analyzer-cplusplus.Move]\n"
     reflection = "src/annotations.h:1:1: error: no member named 'meta' in namespace 'std' [clang-diagnostic-error]\n"
-    assert tidy_analyzer.analyzer_result(path, error, 1)[0] is True
-    assert tidy_analyzer.analyzer_result(path, warning, 1)[0] is True
-    assert tidy_analyzer.analyzer_result(path, reflection + warning, 1)[0] is True
+    assert tidy_analyzer._analyzer_result(path, error, 1)[0] is True
+    assert tidy_analyzer._analyzer_result(path, warning, 1)[0] is True
+    assert tidy_analyzer._analyzer_result(path, reflection + warning, 1)[0] is True
 
 
 def test_capability_probe_stays_in_project_build(monkeypatch, tmp_path):
@@ -71,8 +71,8 @@ def test_capability_probe_stays_in_project_build(monkeypatch, tmp_path):
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(tidy_analyzer.subprocess, "run", compile_probe)
-    assert tidy_analyzer.is_reflection_clang_tidy("clang-tidy")
-    assert tidy_analyzer.is_reflection_clang_tidy("clang-tidy", tmp_path / "build/selected")
+    assert tidy_analyzer._is_reflection_clang_tidy("clang-tidy")
+    assert tidy_analyzer._is_reflection_clang_tidy("clang-tidy", tmp_path / "build/selected")
     assert len(observed) == 2 and all(not probe.exists() for probe in observed)
 
 
@@ -94,7 +94,7 @@ def _prepare_reflection_tidy(project, monkeypatch, tidy_output, syntax_code, syn
     entries = [{"directory": str(project), "file": str(source), "arguments": arguments}]
     (directory / "compile_commands.json").write_text(json.dumps(entries))
     monkeypatch.setattr(tidy_analyzer, "find_clang_tool", lambda name, _: name)
-    monkeypatch.setattr(tidy_analyzer, "is_reflection_clang_tidy", lambda *args, **kwargs: False)
+    monkeypatch.setattr(tidy_analyzer, "_is_reflection_clang_tidy", lambda *args, **kwargs: False)
     monkeypatch.setattr(tidy_analyzer, "REFLECTION_ANALYZER_SKIP_TUS", {})
     monkeypatch.setattr(tidy_analyzer, "_run_analyzer_command", lambda *args, **kwargs: Result(exited=1, stdout=tidy_output, stderr=""))
     seen = []

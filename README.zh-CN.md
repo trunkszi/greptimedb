@@ -149,8 +149,9 @@ GREPTIMEDB_TEST_ENDPOINT=grpc://127.0.0.1:4001 GREPTIMEDB_E2E_REQUIRED=1 \
 
 ## 基准
 
-`./do bench -t <binary>`。Google Benchmark 参数放在 `--` 之后。CLI 打开
-`GREPTIMEDB_BUILD_BENCHMARKS`。默认目标是 `bench_column_buf`。
+CLI 启用 `GREPTIMEDB_BUILD_BENCHMARKS`。使用 `./do bench -t <binary>` 运行指定目标，
+使用 `./do bench --list` 列出目标，或使用 `./do bench --all` 运行全部目标。
+例如，运行 `./do bench -t bench_column_buf`。Google Benchmark 参数放在 `--` 之后。
 
 | CMake 目标与二进制 | 负载 |
 | --- | --- |

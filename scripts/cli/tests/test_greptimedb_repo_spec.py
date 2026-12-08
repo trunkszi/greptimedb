@@ -1,7 +1,5 @@
 """Check the public repository policy and verification dispatch."""
 
-from dataclasses import replace
-
 import pytest
 
 from cli import verify_hooks
@@ -25,7 +23,22 @@ def test_policy_resolves_debug_and_sanitizer_presets(policy):
         resolve_preset(relwithdebinfo=True, spec=policy)
 
 
-def test_verify_routes_contracts_before_all_analyzer_work(tmp_path, monkeypatch, policy):
+def test_verify_reports_all_valid_gates_for_unknown_gate(tmp_path, policy):
+    request = VerifyRequest(tmp_path, tmp_path, "clang-glibc-debug", "bogus", all_targets=True)
+    with pytest.raises(ValueError, match=r"^Unknown verification gate: bogus; choose all, analyzer, contracts, tier1$"):
+        policy.verify_hook(request)
+
+
+@pytest.mark.parametrize(
+    ("gate", "expected_calls"),
+    [
+        ("all", ["check-source-contracts.sh", "analyzer"]),
+        ("tier1", ["check-source-contracts.sh", "analyzer"]),
+        ("contracts", ["check-source-contracts.sh"]),
+        ("analyzer", ["analyzer"]),
+    ],
+)
+def test_verify_routes_requested_gate(tmp_path, monkeypatch, policy, gate, expected_calls):
     calls = []
 
     class Output:
@@ -37,10 +50,13 @@ def test_verify_routes_contracts_before_all_analyzer_work(tmp_path, monkeypatch,
         return VerifyGateResult(request.gate, request.preset, str(request.build_dir), ("coverage",), {"checked": 3})
 
     monkeypatch.setattr(verify_hooks, "run_analyzer", analyzer)
-    req = VerifyRequest(tmp_path, tmp_path, "clang-glibc-debug", "tier1", all_targets=True, out=Output())
-    result = policy.verify_hook(req)
-    assert calls == ["check-source-contracts.sh", "analyzer"]
-    assert result.artifacts == ("coverage",) and result.summary["checked"] == 3
-    calls.clear()
-    assert policy.verify_hook(replace(req, gate="analyzer")).artifacts == ("coverage",)
-    assert calls == ["analyzer"]
+    request = VerifyRequest(tmp_path, tmp_path, "clang-glibc-debug", gate, all_targets=True, out=Output())
+    result = policy.verify_hook(request)
+    expected_summary = {}
+    if gate != "analyzer":
+        expected_summary["contracts"] = str(tmp_path / ".github/scripts/check-source-contracts.sh")
+    if gate != "contracts":
+        expected_summary["checked"] = 3
+    assert calls == expected_calls
+    assert result.summary == expected_summary
+    assert result.artifacts == (() if gate == "contracts" else ("coverage",))
