@@ -337,7 +337,7 @@ EOF
 }
 
 ensure_grpcxx_port() {
-    local overlay="$1" sha="${GRPCXX_COMMIT:-e6df1b486a7291cb14740a1658c7dacd45b1b1bb}"
+    local overlay="$1" sha="${GRPCXX_COMMIT:-04b3eb401c82cd50af88635ad9d135655bf5f895}"
     [[ -n "$(ls -A "$overlay/grpcxx" 2>/dev/null)" ]] && return 0
     mkdir -p "$overlay/grpcxx"
     cat > "$overlay/grpcxx/vcpkg.json" <<'EOF'
@@ -371,7 +371,7 @@ EOF
     cat > "$overlay/grpcxx/portfile.cmake" <<EOF
 vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
 set(VCPKG_BUILD_TYPE release)
-vcpkg_from_git(OUT_SOURCE_PATH SOURCE_PATH URL "https://github.com/trunkszi/grpcxx.git" REF "${sha}" FETCH_REF "main" HEAD_REF "main")
+vcpkg_from_git(OUT_SOURCE_PATH SOURCE_PATH URL "https://github.com/trunkszi/grpcxx.git" REF "${sha}" HEAD_REF "main")
 file(REMOVE "\${SOURCE_PATH}/vcpkg.json" "\${SOURCE_PATH}/vcpkg-configuration.json")
 vcpkg_check_features(OUT_FEATURE_OPTIONS FEATURE_OPTIONS FEATURES capnproto GRPCXX_ENABLE_CAPNP fory GRPCXX_ENABLE_FORY)
 vcpkg_cmake_configure(SOURCE_PATH "\${SOURCE_PATH}" OPTIONS -DVCPKG_MANIFEST_MODE=OFF -DCMAKE_INSTALL_LIBDIR=lib -DGRPCXX_BUILD_TESTING=OFF -DGRPCXX_BUILD_BENCHMARKS=OFF -DGRPCXX_BUILD_EXAMPLES=OFF -DGRPCXX_ENABLE_PROTOBUF=ON \${FEATURE_OPTIONS})
