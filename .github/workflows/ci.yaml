@@ -176,12 +176,24 @@ jobs:
           printf '%s\n' 'GREPTIMEDB_E2E_REQUIRED=1' 'GREPTIMEDB_TEST_ENDPOINT=grpc://127.0.0.1:4001' >> "$GITHUB_ENV"
       - name: Check CLI and source contracts
         if: matrix.toolchain == 'clang-glibc'
+        env:
+          COMPARE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           bash -n "./do" scripts/install-dependencies.sh .github/scripts/*.sh
           .github/scripts/check-source-contracts.sh
           PYTHONDONTWRITEBYTECODE=1 uv run --project scripts/cli --group dev --frozen pytest -q scripts/cli/tests
           uv run --project scripts/cli --group dev --frozen ruff check --no-cache scripts/cli
-          ./do format --check --incremental
+          if [[ "$FULL_SUITE" == true ]]; then
+            ./do format --check --all
+          else
+            base="$COMPARE_BASE"
+            if [[ -z "$base" || "$base" =~ ^0+$ ]] ||
+              ! git merge-base --is-ancestor -- "$base" HEAD 2>/dev/null; then
+              base="$(git rev-parse --verify HEAD^)"
+            fi
+            git update-ref refs/remotes/origin/main "$base"
+            ./do format --check --incremental
+          fi
       - name: Build Debug
         shell: bash
         run: |
