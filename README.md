@@ -77,11 +77,13 @@ CMake resolves ABI-compatible installed packages for the selected toolchain.
 
 `./do` runs the shared Python CLI with uv and uses CMake from PATH.
 `./scripts/install-dependencies.sh` provisions the selected reflection compiler
-and missing overlay ports. Use `./do setup --ensure` to provision the CLI's
-selected toolchain. CMake installs manifest dependencies during configuration.
+and fetches a pinned snapshot of [trunkszi/vcpkg](https://github.com/trunkszi/vcpkg).
+Use `./do setup --ensure` to provision the CLI's selected toolchain. CMake
+installs manifest dependencies during configuration.
 
-All presets use vcpkg manifest mode. Put overlay ports in `$HOME/.local/vcpkg`
-(`VCPKG_OVERLAY_PORTS`); each preset owns its `build/<preset>/vcpkg_installed`
+All presets use vcpkg manifest mode. CMake checks out the public overlay into
+`$HOME/.local/trunkszi-vcpkg` on first use. Set `VCPKG_OVERLAY_PORTS` to
+select a different checkout. Each preset owns its `build/<preset>/vcpkg_installed`
 tree and shares the binary cache under `$HOME/.cache/vcpkg/archives`.
 
 ```sh

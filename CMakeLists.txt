@@ -3,6 +3,7 @@ file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/tmp")
 if(DEFINED ENV{TMPDIR} AND NOT "$ENV{TMPDIR}" STREQUAL "")
   file(MAKE_DIRECTORY "$ENV{TMPDIR}")
 endif()
+include(cmake/GreptimedbEnsureVcpkgOverlay.cmake)
 project(greptimedb VERSION 0.1.0 LANGUAGES C CXX)
 
 option(GREPTIMEDB_BUILD_TESTING "Build GreptimeDB protocol and SDK tests" ON)

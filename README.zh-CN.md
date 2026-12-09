@@ -54,11 +54,12 @@ greptimedb 是 Linux 上的 C++26 GreptimeDB SDK，提供 SQL、PromQL、DDL、
 使用实现 P2996 反射和 P3394 注解的 GCC 16 或 Clang。需要 CMake 4.0 以上版本与 Ninja。CMake 为所选工具链解析 ABI 匹配的已安装包。
 
 `./do` 通过 uv 运行共享 Python CLI，并使用 PATH 中的 CMake。
-`./scripts/install-dependencies.sh` 安装选定的反射编译器和缺失的 overlay 端口。
+`./scripts/install-dependencies.sh` 安装选定的反射编译器并获取固定版本的 [trunkszi/vcpkg](https://github.com/trunkszi/vcpkg) 快照。
 用 `./do setup --ensure` 准备 CLI 选定的工具链，CMake 在配置时安装清单依赖。
 
-所有预设都使用 vcpkg manifest 模式。overlay 端口位于 `$HOME/.local/vcpkg`
-（`VCPKG_OVERLAY_PORTS`）。每个预设独立使用 `build/<preset>/vcpkg_installed`，
+所有预设都使用 vcpkg manifest 模式。CMake 首次配置时会将公开 overlay 检出到
+`$HOME/.local/trunkszi-vcpkg`。设置 `VCPKG_OVERLAY_PORTS` 可指定其他检出目录。
+每个预设独立使用 `build/<preset>/vcpkg_installed`，
 并共享 `$HOME/.cache/vcpkg/archives` 二进制缓存。
 
 ```sh
