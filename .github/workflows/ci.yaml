@@ -19,6 +19,7 @@ concurrency:
   cancel-in-progress: true
 env:
   FULL_SUITE: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_suite == true) }}
+  TRUNKSZI_VCPKG_OVERLAY_REF: "4d97d4fb9d7982095ede2aada30e591dbdb5c546"
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 jobs:
   classify:
@@ -127,9 +128,9 @@ jobs:
             ~/.cache/vcpkg/archives
             ~/.cache/ccache
             ~/.cache/greptime-proto
-          key: greptimedb-vcpkg-${{ runner.os }}-${{ matrix.toolchain }}-${{ hashFiles('CMakePresets.json', 'cmake/toolchain/**', 'cmake/triplets/**', 'vcpkg.json', '.github/scripts/setup-vcpkg-overlay.sh', '.github/scripts/setup-ci-deps.sh') }}
+          key: greptimedb-vcpkg-${{ runner.os }}-${{ matrix.toolchain }}-${{ hashFiles('CMakePresets.json', 'cmake/toolchain/**', 'cmake/triplets/**', 'vcpkg.json', '.github/workflows/ci.yaml', '.github/scripts/setup-ci-deps.sh') }}
           restore-keys: greptimedb-vcpkg-${{ runner.os }}-${{ matrix.toolchain }}-
-      - name: Install toolchain and provision missing overlay ports
+      - name: Install toolchain and resolve public overlay
         run: |
           printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "15";' 'Acquire::https::Timeout "15";' \
             | sudo tee /etc/apt/apt.conf.d/99ci-network >/dev/null
@@ -204,7 +205,7 @@ jobs:
             options+=(-DGREPTIMEDB_BUILD_BENCHMARKS=OFF -DGREPTIMEDB_BUILD_EXAMPLES=OFF)
           fi
           mkdir -p "build/$preset/tmp"
-          cmake --preset "$preset" "${options[@]}"
+          cmake --preset "$preset" -DVCPKG_OVERLAY_PORTS="${VCPKG_OVERLAY_PORTS}" "${options[@]}"
           cmake --build --preset "$preset" -j 4
       - name: Run core tests
         if: env.FULL_SUITE != 'true' && matrix.toolchain == 'clang-glibc'
@@ -231,7 +232,7 @@ jobs:
         run: |
           preset="$GRPCXX_TOOLCHAIN-asan-ubsan"
           mkdir -p "build/$preset/tmp"
-          cmake --preset "$preset"
+          cmake --preset "$preset" -DVCPKG_OVERLAY_PORTS="${VCPKG_OVERLAY_PORTS}"
           cmake --build --preset "$preset" -j 4
           ctest --preset "$preset" --timeout 20 -j 4 --output-on-failure --no-tests=error
       - name: Upload diagnostics

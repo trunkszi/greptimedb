@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -30,7 +31,7 @@ def test_manifest_preset_contract(preset, toolchain, triplet):
     assert cache["VCPKG_HOST_TRIPLET"] == "x64-linux-gcc-glibc"
     assert cache["VCPKG_CHAINLOAD_TOOLCHAIN_FILE"] == f"${{sourceDir}}/cmake/toolchain/{toolchain}.cmake"
     assert cache["CMAKE_TOOLCHAIN_FILE"].endswith("/.vcpkg/scripts/buildsystems/vcpkg.cmake")
-    assert cache["VCPKG_OVERLAY_PORTS"] == "$penv{HOME}/.local/vcpkg"
+    assert cache["VCPKG_OVERLAY_PORTS"] == "$penv{HOME}/.local/trunkszi-vcpkg"
     assert cache["VCPKG_INSTALLED_DIR"] == "${sourceDir}/build/${presetName}/vcpkg_installed"
     assert cache["CMAKE_MAP_IMPORTED_CONFIG_DEBUG"] == "Release;None;"
     assert cache["CMAKE_CXX_SCAN_FOR_MODULES"] == "OFF"
@@ -67,35 +68,6 @@ def test_host_generator_selection(tmp_path, present):
     assert actual == ([str(host / "grpcxx/protoc-gen-grpcxx"), str(host / "protobuf/protoc")] if present else ["", ""])
 
 
-@pytest.mark.parametrize(
-    "port", ["uarch", "uring", "c-ares", "cares", "aws-lc", "nexora", "abseil", "protobuf", "fory", "grpcxx"]
-)
-@pytest.mark.parametrize("partial", [False, True])
-def test_overlay_directory_contract(tmp_path, port, partial):
-    registry = tmp_path / "registry"
-    source = registry / "ports" / port
-    source.mkdir(parents=True)
-    (source / "portfile.cmake").write_text("vcpkg_cmake_configure(OPTIONS -DCARES_BUILD_TESTS=OFF)\n")
-    (source / "vcpkg.json").write_text(json.dumps({"name": port}))
-    overlay = tmp_path / "overlay"
-    target = overlay / port
-    target.mkdir(parents=True)
-    if partial:
-        (target / "vcpkg.json").write_text(json.dumps({"name": port, "version-string": "customized"}))
-    before = {p.name: p.read_bytes() for p in target.iterdir()}
-    function = "ensure_c_ares_single_thread_port" if port == "c-ares" else f"ensure_{port.replace('-', '_')}_port"
-    script = f'source "{REPOSITORY}/.github/scripts/setup-vcpkg-overlay.sh"\n'
-    script += f'{function} "{overlay}"\n'
-    subprocess.run(["bash", "-c", script], env={**os.environ, "VCPKG_ROOT": str(registry)}, check=True)
-    if partial:
-        assert {p.name: p.read_bytes() for p in target.iterdir()} == before
-        assert not (target / "portfile.cmake").exists()
-    else:
-        assert (target / "portfile.cmake").is_file()
-        assert json.loads((target / "vcpkg.json").read_text())["name"] == port
-        assert not (target / port).exists()
-
-
 def test_port_propagates_host_triplet(tmp_path):
     source = tmp_path / "source"
     source.mkdir()
@@ -124,78 +96,136 @@ def test_port_propagates_host_triplet(tmp_path):
     subprocess.run(["cmake", "-P", str(script)], check=True, capture_output=True, text=True)
 
 
-def test_dependency_setup_creates_caches_before_toolchain(tmp_path):
-    functions = (
-        "ensure_uarch_port",
-        "ensure_uring_port",
-        "ensure_c_ares_single_thread_port",
-        "ensure_cares_port",
-        "ensure_aws_lc_port",
-        "ensure_nexora_port",
-        "ensure_abseil_port",
-        "ensure_protobuf_port",
-        "ensure_fory_port",
-        "ensure_grpcxx_port",
+SETUP = REPOSITORY / ".github/scripts/setup-ci-deps.sh"
+PUBLIC_OVERLAY = "https://github.com/trunkszi/vcpkg.git"
+
+
+def _run_setup(env, body="resolve_overlay_ports"):
+    script = f'source "{SETUP}"\n{body}'
+    return subprocess.run(["bash", "-c", script], env=env, text=True, capture_output=True, check=False)
+
+
+@pytest.fixture
+def overlay_env(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    return {
+        **{key: value for key, value in os.environ.items() if key not in {
+            "VCPKG_OVERLAY_PORTS", "TRUNKSZI_VCPKG_OVERLAY_REF", "GITHUB_ENV",
+        }},
+        "HOME": str(home),
+        "TRUNKSZI_CI_CACHE_DIR": str(tmp_path / "cache"),
+    }
+
+
+def test_dependency_setup_uses_overlay_override(tmp_path, overlay_env):
+    override = tmp_path / "custom overlay"
+    override.mkdir()
+    (override / "sentinel").touch()
+    github_env = tmp_path / "github-env"
+    overlay_env.update(VCPKG_OVERLAY_PORTS=str(override), GITHUB_ENV=str(github_env))
+    result = _run_setup(
+        overlay_env,
+        'install_one_toolchain() { test -d "$HOME/.cache/vcpkg/archives" && test -d "$HOME/.cache/ccache"; }\nmain',
     )
-    script = f'source "{REPOSITORY}/.github/scripts/setup-ci-deps.sh"\n'
-    script += 'install_one_toolchain() { test -d "$HOME/.cache/vcpkg/archives" && test -d "$HOME/.cache/ccache"; }\n'
-    script += "\n".join(f"{name}() {{ :; }}" for name in functions)
-    script += "\nmain\n"
-    subprocess.run(["bash", "-c", script], env={**os.environ, "HOME": str(tmp_path)}, check=True)
+    assert result.returncode == 0, result.stderr
+    assert github_env.read_text() == f"VCPKG_OVERLAY_PORTS={override}\n"
+    assert list(override.iterdir()) == [override / "sentinel"]
+    assert not Path(overlay_env["TRUNKSZI_CI_CACHE_DIR"]).exists()
+    assert not (Path(overlay_env["HOME"]) / ".local/vcpkg").exists()
 
 
-@pytest.mark.parametrize("port", ["abseil", "protobuf"])
-def test_registry_overlay_fills_empty_directory(tmp_path, port):
-    registry = tmp_path / "registry"
-    source = registry / "ports" / port
-    source.mkdir(parents=True)
-    (source / "portfile.cmake").write_text("vcpkg_cmake_configure(SOURCE_PATH source)\n")
-    (source / "vcpkg.json").write_text(json.dumps({"name": port}))
-    overlay = tmp_path / "overlay"
-    target = overlay / port
-    target.mkdir(parents=True)
-    script = f'source "{REPOSITORY}/.github/scripts/setup-vcpkg-overlay.sh"\n'
-    script += f'ensure_{port}_port "{overlay}"\n'
-    env = {**os.environ, "VCPKG_ROOT": str(registry)}
-    subprocess.run(["bash", "-c", script], env=env, check=True)
-    assert (target / "portfile.cmake").is_file()
-    assert not (target / port).exists()
-    if port == "protobuf":
-        assert "libprotoc" in json.loads((target / "vcpkg.json").read_text())["features"]
+@pytest.mark.parametrize("ref", ["main", "a" * 39, "z" * 40, ""])
+def test_invalid_overlay_ref_fails_closed(overlay_env, ref):
+    overlay_env["TRUNKSZI_VCPKG_OVERLAY_REF"] = ref
+    result = _run_setup(overlay_env)
+    assert result.returncode != 0
+    assert "40-digit lowercase commit SHA" in result.stderr
+    assert not Path(overlay_env["TRUNKSZI_CI_CACHE_DIR"]).exists()
+
+
+def test_public_snapshot_pins_and_reuses_commit(tmp_path, overlay_env):
+    remote = tmp_path / "remote"
+    remote.mkdir()
+    git = shutil.which("git")
+    subprocess.run([git, "init", "-q", str(remote)], check=True)
+    port = remote / "port"
+    port.write_text("pinned")
+    commit = [git, "-C", str(remote), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid"]
+    subprocess.run([*commit, "add", "port"], check=True)
+    subprocess.run([*commit, "commit", "-qm", "snapshot"], check=True)
+    ref = subprocess.check_output([git, "-C", str(remote), "rev-parse", "HEAD"], text=True).strip()
+    port.write_text("newer")
+    subprocess.run([*commit, "commit", "-qam", "newer upstream"], check=True)
+
+    shim_dir = tmp_path / "bin"
+    shim_dir.mkdir()
+    shim = shim_dir / "git"
+    fetch_record = tmp_path / "fetched"
+    shim.write_text(
+        "#!/usr/bin/env bash\nset -euo pipefail\nargs=(\"$@\")\n"
+        f'for i in "${{!args[@]}}"; do if [[ "${{args[i]}}" == "{PUBLIC_OVERLAY}" ]]; then\n'
+        '  [[ "$GIT_TERMINAL_PROMPT" == 0 && "$GIT_CONFIG_GLOBAL" == /dev/null ]]\n'
+        '  [[ " $* " == *"credential.helper="* ]]\n'
+        f'  echo "${{args[i+1]}}" >> "{fetch_record}"\n'
+        f'  args[i]="file://{remote}"\n'
+        'fi; done\n'
+        f'exec "{git}" "${{args[@]}}"\n'
+    )
+    shim.chmod(0o755)
+    overlay_env.update(PATH=f"{shim_dir}:{os.environ['PATH']}", TRUNKSZI_VCPKG_OVERLAY_REF=ref)
+    result = _run_setup(overlay_env)
+    snapshot = Path(overlay_env["TRUNKSZI_CI_CACHE_DIR"]) / "vcpkg" / ref
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == str(snapshot)
+    assert (snapshot / "port").read_text() == "pinned"
+    assert _run_setup(overlay_env).stdout.strip() == str(snapshot)
+    assert fetch_record.read_text().splitlines() == [ref]
+
+    (snapshot / "port").write_text("unexpected")
+    corrupted = _run_setup(overlay_env)
+    assert corrupted.returncode != 0
+    assert "Invalid vcpkg overlay snapshot" in corrupted.stderr
+    missing_ref = "f" * 40
+    overlay_env["TRUNKSZI_VCPKG_OVERLAY_REF"] = missing_ref
+    assert _run_setup(overlay_env).returncode != 0
+    assert not (snapshot.parent / missing_ref).exists()
+    assert not list(snapshot.parent.glob(".checkout.*"))
+    assert not (Path(overlay_env["HOME"]) / ".local/vcpkg").exists()
+
+
+@pytest.mark.parametrize("case", ["explicit", "missing", "paths", "manifest-off", "embedded"])
+def test_cmake_overlay_path_contract(tmp_path, overlay_env, case):
+    first = tmp_path / "first path"
+    second = tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    script = tmp_path / "probe.cmake"
+    prefix = ""
+    overlays = {
+        "explicit": str(first),
+        "paths": f"{first}:{second}",
+        "missing": str(tmp_path / "absent"),
+        "manifest-off": str(tmp_path / "absent"),
+        "embedded": str(tmp_path / "absent"),
+    }[case]
+    if case == "manifest-off":
+        prefix = "set(VCPKG_MANIFEST_MODE OFF)\n"
+    elif case == "embedded":
+        prefix = 'set(CMAKE_SOURCE_DIR "parent")\n'
+    script.write_text(
+        'cmake_minimum_required(VERSION 4.0)\n'
+        f'{prefix}set(VCPKG_OVERLAY_PORTS "{overlays}")\n'
+        f'include("{REPOSITORY}/cmake/GreptimedbEnsureVcpkgOverlay.cmake")\n'
+        f'file(WRITE "{tmp_path}/resolved" "${{VCPKG_OVERLAY_PORTS}}")\n'
+    )
+    result = subprocess.run(["cmake", "-P", str(script)], env=overlay_env, text=True, capture_output=True, check=False)
+    if case == "missing":
+        assert result.returncode != 0
+        assert "vcpkg overlay directory does not exist" in result.stderr
     else:
-        assert "__builtin_is_constant_evaluated" in (target / "portfile.cmake").read_text()
-    customized = (target / "portfile.cmake").read_text() + "# local customization\n"
-    (target / "portfile.cmake").write_text(customized)
-    subprocess.run(["bash", "-c", script], env=env, check=True)
-    assert (target / "portfile.cmake").read_text() == customized
-
-
-def test_dependency_setup_uses_overlay_override(tmp_path):
-    overlay = tmp_path / "configured-overlay"
-    home = tmp_path / "user"
-    functions = (
-        "ensure_uarch_port",
-        "ensure_uring_port",
-        "ensure_c_ares_single_thread_port",
-        "ensure_cares_port",
-        "ensure_aws_lc_port",
-        "ensure_nexora_port",
-        "ensure_abseil_port",
-        "ensure_protobuf_port",
-        "ensure_fory_port",
-        "ensure_grpcxx_port",
-    )
-    script = f'source "{REPOSITORY}/.github/scripts/setup-ci-deps.sh"\n'
-    script += "install_one_toolchain() { :; }\n"
-    script += "\n".join(f'{name}() {{ [[ "$1" == "$VCPKG_OVERLAY_PORTS" ]]; }}' for name in functions)
-    script += "\nmain\n"
-    subprocess.run(
-        ["bash", "-c", script],
-        env={**os.environ, "HOME": str(home), "VCPKG_OVERLAY_PORTS": str(overlay)},
-        check=True,
-    )
-    assert overlay.is_dir()
-    assert not (home / ".local/vcpkg").exists()
+        assert result.returncode == 0, result.stderr
+        assert (tmp_path / "resolved").read_text() == (f"{first};{second}" if case == "paths" else overlays)
 
 
 def test_ci_apt_mirror_fallback_contract():
@@ -204,7 +234,7 @@ def test_ci_apt_mirror_fallback_contract():
     text = (REPOSITORY / ".github/workflows/ci.yaml").read_text()
     workflow = yaml.safe_load(text)
     steps = {step["name"]: step["run"] for step in workflow["jobs"]["build-and-test"]["steps"] if "run" in step}
-    provision = steps["Install toolchain and provision missing overlay ports"]
+    provision = steps["Install toolchain and resolve public overlay"]
     for option in ('Acquire::Retries "3";', 'Acquire::http::Timeout "15";', 'Acquire::https::Timeout "15";'):
         assert option in provision
     assert provision.count("curl -fsSI --max-time 5") == 2
