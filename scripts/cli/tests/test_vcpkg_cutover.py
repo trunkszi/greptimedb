@@ -31,7 +31,7 @@ def test_manifest_preset_contract(preset, toolchain, triplet):
     assert cache["VCPKG_HOST_TRIPLET"] == "x64-linux-gcc-glibc"
     assert cache["VCPKG_CHAINLOAD_TOOLCHAIN_FILE"] == f"${{sourceDir}}/cmake/toolchain/{toolchain}.cmake"
     assert cache["CMAKE_TOOLCHAIN_FILE"].endswith("/.vcpkg/scripts/buildsystems/vcpkg.cmake")
-    assert cache["VCPKG_OVERLAY_PORTS"] == "$penv{HOME}/.local/trunkszi-vcpkg"
+    assert cache["VCPKG_OVERLAY_PORTS"] == "$penv{HOME}/.local/trunkszi/vcpkg"
     assert cache["VCPKG_INSTALLED_DIR"] == "${sourceDir}/build/${presetName}/vcpkg_installed"
     assert cache["CMAKE_MAP_IMPORTED_CONFIG_DEBUG"] == "Release;None;"
     assert cache["CMAKE_CXX_SCAN_FOR_MODULES"] == "OFF"

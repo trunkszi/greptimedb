@@ -82,7 +82,7 @@ Use `./do setup --ensure` to provision the CLI's selected toolchain. CMake
 installs manifest dependencies during configuration.
 
 All presets use vcpkg manifest mode. CMake checks out the public overlay into
-`$HOME/.local/trunkszi-vcpkg` on first use. Set `VCPKG_OVERLAY_PORTS` to
+`$HOME/.local/trunkszi/vcpkg` on first use. Set `VCPKG_OVERLAY_PORTS` to
 select a different checkout. Each preset owns its `build/<preset>/vcpkg_installed`
 tree and shares the binary cache under `$HOME/.cache/vcpkg/archives`.
 

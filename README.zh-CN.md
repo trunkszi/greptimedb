@@ -58,7 +58,7 @@ greptimedb 是 Linux 上的 C++26 GreptimeDB SDK，提供 SQL、PromQL、DDL、
 用 `./do setup --ensure` 准备 CLI 选定的工具链，CMake 在配置时安装清单依赖。
 
 所有预设都使用 vcpkg manifest 模式。CMake 首次配置时会将公开 overlay 检出到
-`$HOME/.local/trunkszi-vcpkg`。设置 `VCPKG_OVERLAY_PORTS` 可指定其他检出目录。
+`$HOME/.local/trunkszi/vcpkg`。设置 `VCPKG_OVERLAY_PORTS` 可指定其他检出目录。
 每个预设独立使用 `build/<preset>/vcpkg_installed`，
 并共享 `$HOME/.cache/vcpkg/archives` 二进制缓存。
 

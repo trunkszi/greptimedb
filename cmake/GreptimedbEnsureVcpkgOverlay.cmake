@@ -4,7 +4,7 @@ if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR
 endif()
 
 function(greptimedb_resolve_vcpkg_overlay)
-  set(default_overlay "$ENV{HOME}/.local/trunkszi-vcpkg")
+  set(default_overlay "$ENV{HOME}/.local/trunkszi/vcpkg")
   set(overlays "${VCPKG_OVERLAY_PORTS}")
   if((overlays STREQUAL "" OR overlays STREQUAL default_overlay)
       AND NOT "$ENV{VCPKG_OVERLAY_PORTS}" STREQUAL "")
@@ -25,7 +25,7 @@ function(greptimedb_resolve_vcpkg_overlay)
   if(IS_DIRECTORY "${default_overlay}")
     return()
   endif()
-  set(parent "$ENV{HOME}/.local")
+  set(parent "$ENV{HOME}/.local/trunkszi")
   file(MAKE_DIRECTORY "${parent}")
   file(LOCK "${parent}/.trunkszi-vcpkg.lock" GUARD FUNCTION TIMEOUT 180)
   if(IS_DIRECTORY "${default_overlay}")
@@ -35,11 +35,11 @@ function(greptimedb_resolve_vcpkg_overlay)
     message(FATAL_ERROR "vcpkg overlay path is not a directory: ${default_overlay}")
   endif()
 
-  set(TRUNKSZI_VCPKG_OVERLAY_REF "4d97d4fb9d7982095ede2aada30e591dbdb5c546")
+  set(TRUNKSZI_VCPKG_OVERLAY_REF "b8cfd4b96924dab2cfd8844246d87daa967da383")
   set(TRUNKSZI_VCPKG_OVERLAY_URL "https://github.com/trunkszi/vcpkg.git")
   string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef suffix)
   set(staging "${parent}/.trunkszi-vcpkg.${suffix}")
-  foreach(source IN ITEMS "${TRUNKSZI_VCPKG_OVERLAY_URL}" "git@github.com:trunkszi/vcpkg.git")
+  foreach(source IN ITEMS "git@github.com:trunkszi/vcpkg.git" "${TRUNKSZI_VCPKG_OVERLAY_URL}")
     execute_process(
       COMMAND "${CMAKE_COMMAND}" -E env GIT_TERMINAL_PROMPT=0 "GIT_SSH_COMMAND=ssh -o BatchMode=yes"
         git clone --quiet --no-checkout -- "${source}" "${staging}"
