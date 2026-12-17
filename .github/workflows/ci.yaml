@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 env:
   FULL_SUITE: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_suite == true) }}
-  TRUNKSZI_VCPKG_OVERLAY_REF: "4d97d4fb9d7982095ede2aada30e591dbdb5c546"
+  TRUNKSZI_VCPKG_OVERLAY_REF: "b8cfd4b96924dab2cfd8844246d87daa967da383"
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 jobs:
   classify:
@@ -131,6 +131,8 @@ jobs:
           key: greptimedb-vcpkg-${{ runner.os }}-${{ matrix.toolchain }}-${{ hashFiles('CMakePresets.json', 'cmake/toolchain/**', 'cmake/triplets/**', 'vcpkg.json', '.github/workflows/ci.yaml', '.github/scripts/setup-ci-deps.sh') }}
           restore-keys: greptimedb-vcpkg-${{ runner.os }}-${{ matrix.toolchain }}-
       - name: Install toolchain and resolve public overlay
+        env:
+          VCPKG_DEPLOY_KEY: ${{ secrets.VCPKG_DEPLOY_KEY }}
         run: |
           printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "15";' 'Acquire::https::Timeout "15";' \
             | sudo tee /etc/apt/apt.conf.d/99ci-network >/dev/null
