@@ -35,7 +35,7 @@ function(greptimedb_resolve_vcpkg_overlay)
     message(FATAL_ERROR "vcpkg overlay path is not a directory: ${default_overlay}")
   endif()
 
-  set(TRUNKSZI_VCPKG_OVERLAY_REF "b8cfd4b96924dab2cfd8844246d87daa967da383")
+  set(TRUNKSZI_VCPKG_OVERLAY_REF "5e03aabee3528da2635428716d29410bb02b1972")
   set(TRUNKSZI_VCPKG_OVERLAY_URL "https://github.com/trunkszi/vcpkg.git")
   string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef suffix)
   set(staging "${parent}/.trunkszi-vcpkg.${suffix}")

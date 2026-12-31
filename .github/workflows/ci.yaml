@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 env:
   FULL_SUITE: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_suite == true) }}
-  TRUNKSZI_VCPKG_OVERLAY_REF: "b8cfd4b96924dab2cfd8844246d87daa967da383"
+  TRUNKSZI_VCPKG_OVERLAY_REF: "5e03aabee3528da2635428716d29410bb02b1972"
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 jobs:
   classify:
